@@ -2,6 +2,7 @@
 import * as T from '../vendor/three.js';
 import { R, HL, HW, POCKETS } from './physics.js';
 import { Sharp } from './sharp.js';
+import { grab } from './grab.js';
 
 export const BED = 0.79;
 const LAMPS = [-0.62, 0, 0.62], LAMP_Y = 1.738;
@@ -95,16 +96,11 @@ export class View {
 
   // onProgress(0..1) by bytes received.
   async load(onProgress = () => {}) {
-    const b = this.base + 'assets/', list = await (await fetch(b + 'files.json', { cache: 'no-cache' })).json();
+    const b = this.base + 'assets/', list = JSON.parse(await new Blob(await grab(b + 'files.json', { get: (u, o) => fetch(u, { ...o, cache: 'no-cache' }) })).text());
     let got = 0; const total = Object.values(list.files).reduce((a, c) => a + c, 0), blobs = {};
-    await Promise.all(Object.keys(list.files).map(async name => {
-      for (const cache of ['default', 'reload']) {        // a size that does not fit is a file kept from an older version: get it again
-        const res = await fetch(b + name, { cache }); if (!res.ok) throw new Error(name + ' ' + res.status);
-        const parts = []; const rd = res.body.getReader();
-        for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProgress(Math.min(0.97, got / total)); }
-        blobs[name] = new Blob(parts, { type: name.endsWith('.webp') ? 'image/webp' : 'application/octet-stream' });
-        if (blobs[name].size === list.files[name]) break;
-      }
+    await Promise.all(Object.entries(list.files).map(async ([name, size]) => {
+      const parts = await grab(b + name, { size, onBytes: n => { got += n; onProgress(Math.min(0.97, got / total)); } });
+      blobs[name] = new Blob(parts, { type: name.endsWith('.webp') ? 'image/webp' : 'application/octet-stream' });
     }));
     const max = Math.min(8, this.r.capabilities.getMaxAnisotropy());
     const tex = async (name, srgb, wrap = T.RepeatWrapping) => {
