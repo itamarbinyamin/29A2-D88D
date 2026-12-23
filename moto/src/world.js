@@ -32,7 +32,7 @@ export class World {
 
   _sun() {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = this.q.shadow > 0; this.scene.add(this.sun, this.sun.target);
-    if (this.q.shadow) { this.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); const c = this.sun.shadow.camera, e = 34; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 260; this.sun.shadow.bias = -.0004; this.sun.shadow.normalBias = .035; }
+    if (this.q.shadow) { this.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); const c = this.sun.shadow.camera, e = 26; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 260; this.sun.shadow.bias = -.00006; this.sun.shadow.normalBias = .02; }
     this.scene.fog = new THREE.FogExp2(0xffffff, .0004);
   }
 

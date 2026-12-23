@@ -16,7 +16,7 @@ Serve this folder with any static server over HTTPS (or `localhost`) and open `i
 | Slow motion (solo only) | clock on the left | G |
 | Camera / back to road / pause | buttons at the top | C / R / P |
 
-A gamepad works too. Cash comes from the `$` jobs on the map, from stunts (a wheelie pays 5 a second, long ones pay extra), 2,000 for every five minutes played, and the yellow plus button. The dearer the bike, the faster it is: from 120 km/h to 352 km/h. Speeding near police starts a chase.
+A gamepad works too. Cash comes from the `$` jobs on the map, from stunts (a wheelie pays 5 a second, long ones pay extra), 2,000 for every five minutes played, and the yellow plus button. The dearer the bike, the faster it is: from 120 km/h to 352 km/h. Speeding near police starts a chase. The wheelie button lifts the front slowly; once it is up you can let go of it and the throttle alone holds the wheelie. Easing off or braking brings it down. With "Wheelie and jump help" off, the balance is up to you.
 
 ## How multiplayer works
 

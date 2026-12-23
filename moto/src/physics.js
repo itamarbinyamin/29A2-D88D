@@ -43,7 +43,8 @@ export class BikeSim {
     if (this.burn > .3) { drive = 0; this.slip = 1; }
     const wh = this.wheelie; let brake = this.brk * M * G * 1.05 * S.brk * (wh > .15 ? .5 : 1) + br * M * G * .30; brake = Math.min(brake, grip * .97); if (this.brk > .8 && v > 8) this.slip = Math.max(this.slip, .15 * this.brk + off * .4);
     if (bs && v > 4 && !this.air) brake = Math.max(brake, M * lerp(7.6, 2.4, smooth(-.15, -.62, wh)));
-    this.tuck = lerp(this.tuck, v > S.vg.at(-1) * .5 && this.thr > .7 && Math.abs(this.lean) < .35 && Math.abs(wh) < .1 && !(S.pose?.up > .4) ? 1 : 0, e(2.6)); const cda = S.cda * lerp(1, .82, this.tuck) * (1 + Math.max(0, wh) * .3);
+    // rider folds down behind the screen as the speed builds, sits up to brake and on one wheel
+    const fold = smooth(2, 13, v) * lerp(.72, 1, smooth(.2, .8, this.thr) * smooth(.2, .5, v / S.vg.at(-1))) * (1 - .45 * this.brk) * (1 - smooth(.2, .5, wh)) * (1 - smooth(.08, .3, -wh)); this.tuck = lerp(this.tuck, fold, e(3)); const cda = S.cda * lerp(1, .82, S.pose?.up > .4 ? 0 : smooth(.8, .97, this.tuck)) * (1 + Math.max(0, wh) * .3);
     const eng = this.thr < .05 && v > 2 ? M * (.55 + .5 * n) : 0, roll = 60 + off * (420 + v * 36) + Math.abs(this.drift) * M * (this.thr > .3 ? 1.6 : 4.2);
     let F = this.air ? 0 : drive - (v > .15 ? brake + eng + roll : Math.max(0, brake - drive)) - M * G * Math.sin(this.gpitch); if (this.burn > .3) F = -brake; F -= .6 * cda * v * v;
     const a = F / M; this.acc = lerp(this.acc, a, e(12)); this.v = Math.max(0, v + a * dt); if (this.v < .25 && inp.throttle < .04) this.v = 0;
@@ -51,13 +52,17 @@ export class BikeSim {
     // --- wheelie and stoppie: the bike balances over one wheel ---
     if (!this.air) {
       const R = Math.hypot(S.b, S.h), th = Math.atan2(S.h, S.b), bal = Math.PI / 2 - th; let w = this.wheelie, wv = this.wv, acc;
+      // The button lifts the front slowly; from then on the throttle alone keeps it where it is.
+      const gas = inp.throttle > .2, stop = br || this.brk > .15; if (bw && v > 1.6 && gas && w > .04) this.hold = 1; if (!gas || stop || bs || w <= .03) this.hold = 0;
       if (w >= 0 && !bs) { // moment about the rear contact patch
-        const nat = Math.max(0, drive / M) * R * Math.sin(th + w) - G * R * Math.cos(th + w), can = v > 1.6 && this.thr > .08;
-        if (bw && can) { const tgt = bal * .97 + (this.thr - .75) * .16 + Math.sin(this.s0 = (this.s0 || 0) + dt * 2.1) * .03; const pd = clamp((tgt - w) * 26 - wv * 8.5, -13, 9.5); acc = this.aid >= 1 ? pd : lerp(nat + (w < .55 ? 9 : -.5), pd, this.aid * .75) - (br * 14); if (w < .02) wv = Math.max(wv, .55); }
-        else { acc = nat - wv * 1.6 - (this.aid >= 1 && w > .22 ? 7 : 0) - br * 12 - this.brk * 14; if (this.aid && nat > 0 && w > .16) acc = Math.min(acc, (.24 - w) * 30 - wv * 6); if (w > .05 && acc > -3 && !bw && nat < 0) acc = -3; }
+        const nat = Math.max(0, drive / M) * R * Math.sin(th + w) - G * R * Math.cos(th + w), can = v > 1.6 && this.thr > .08 && !stop, k = this.aid >= 1 ? 1 : this.aid * 1.4;
+        if ((bw || this.hold && k) && can) { // follow a slowly rising target angle
+          const top = bal * .97, rise = bw ? lerp(.26, .46, smooth(0, .3, w)) * (1 - .8 * smooth(top - .22, top, w)) : 0; this.wt = w < .02 ? .02 : clamp(this.wt ?? w, w - .05, w + .05); this.wt = Math.min(top, Math.max(this.wt, .34 * !bw) === this.wt || bw ? this.wt + rise * dt : this.wt + .3 * dt);
+          const sway = Math.sin(this.s0 = (this.s0 || 0) + dt * 2.1) * .022 * smooth(.25, .6, w), pd = clamp((this.wt + sway - w) * 70 - (wv - rise) * 15, -13, 12); acc = k >= 1 ? pd : lerp(nat + (w < .55 ? 5 : -.5), pd, k); if (w < .02) wv = Math.max(wv, .28); }
+        else { acc = nat - wv * 1.6 - (this.aid >= 1 && w > .22 ? 7 : 0) - br * 12 - this.brk * 14; if (this.aid && nat > 0 && w > .16) acc = Math.min(acc, (.24 - w) * 30 - wv * 6); if (w > .05 && acc > -3 && !bw && nat < 0) acc = -3; this.wt = w; if (this.aid && w > .02) { const down = stop ? 2.1 : 1; acc = Math.max(acc, (-down - wv) * 14); } }
       } else if (w <= 0) { const nat = -(brake / M * R * Math.sin(th - w) - G * R * Math.cos(th - w)); // about the front patch
-        if (bs && v > 3.2) { const pd = clamp((-bal * .92 - w) * 24 - wv * 8, -11, 11); acc = pd; if (w > -.02) wv = Math.min(wv, -.6); } else acc = Math.max(nat, 5) - wv * 2; } else acc = -9 - wv * 2;
-      wv += clamp(acc, -26, 26) * dt; const w1 = w + wv * dt; if ((w > 0 && w1 <= 0) || (w < 0 && w1 >= 0) || (w === 0 && Math.abs(w1) < 1e-5)) { this.diveV += clamp(wv * .16, -.5, .5) * Math.sign(w || 1); if (Math.abs(wv) > 2.6) this.impact = Math.max(this.impact, .14); w = 0; wv = 0; } else w = w1;
+        if (bs && v > 3.2) { const top = -bal * .92, rate = -.85 * (1 - .8 * smooth(top + .25, top, w)); acc = w < top ? clamp((top - w) * 24 - wv * 8, -11, 11) : clamp((rate - wv) * 14, -11, 11); if (w > -.02) wv = Math.min(wv, -.35); } else acc = Math.max(nat, 5) - wv * 2; } else acc = -9 - wv * 2;
+      wv += clamp(acc, -26, 26) * dt; if (!this.aid && w > 0) wv = Math.min(wv, .95); const w1 = w + wv * dt; if ((w > 0 && w1 <= 0) || (w < 0 && w1 >= 0) || (w === 0 && Math.abs(w1) < 1e-5)) { this.diveV += clamp(wv * .16, -.5, .5) * Math.sign(w || 1); if (Math.abs(wv) > 2.6) this.impact = Math.max(this.impact, .14); w = 0; wv = 0; } else w = w1;
       if (w === 0) wv = Math.max(0, wv); this.wheelie = w; this.wv = wv; if (w > 1.32) return this._wipe('loop', 0); if (w < -1.15) return this._wipe('high', 0);
     } else { this.wheelie = lerp(this.wheelie, 0, e(4)); this.wv = 0; }
 
