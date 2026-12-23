@@ -263,7 +263,7 @@ async function makeNet() {
   if (PeerNet.available()) return new PeerNet(me);
   throw new Error('browser');
 }
-const netError = e => ({ 'peer-unavailable': 'לא מצאנו חדר עם הקוד הזה. כדאי לבדוק את הקוד, ושהחדר עדיין פתוח אצל החבר.', claude: 'כדי לשחק עם חברים כאן צריך להיות מחוברים ל-Claude. באתר של המשחק אין צורך בחשבון.', browser: 'הדפדפן הזה לא תומך במשחק ברשת.' }[e.message] || 'אין חיבור כרגע. כדאי לבדוק את האינטרנט ולנסות שוב.');
+const netError = e => ({ 'peer-unavailable': 'לא מצאנו חדר עם הקוד הזה. כדאי לבדוק את הקוד, ושהחדר עדיין פתוח אצל החבר.', claude: 'אי אפשר להיכנס לחדר דרך קישור ציבורי, גם עם חשבון. צריך הזמנה אישית לעמוד (לפי מייל), או לשחק באתר של המשחק, שם לא צריך חשבון.', browser: 'הדפדפן הזה לא תומך במשחק ברשת.' }[e.message] || 'אין חיבור כרגע. כדאי לבדוק את האינטרנט ולנסות שוב.');
 function wire() {
   net.on.msg = receive; net.on.up = () => { net.send({ t: 'name', name: myName() }); };
   net.on.peers = ids => {
@@ -286,7 +286,7 @@ async function join(code) {
 function lobby() {
   if (!net) return; $('roomCode').textContent = net.code; $('shareRow').hidden = !!window.claude; $('startBtn').hidden = !net.host; $('startBtn').disabled = roster.length < 2;
   $('people').replaceChildren(...roster.map((p, i) => { const li = document.createElement('li'), s = document.createElement('small'); li.textContent = (p.name || 'מצטרף/ת') + (p.id === me ? ' (כאן)' : ''); s.textContent = i < 2 ? 'במשחק הראשון' : 'אחרי זה'; li.append(s); return li; }));
-  $('lobbyMsg').textContent = net.host ? (roster.length < 2 ? (window.claude ? 'משתפים את העמוד עם חבר, והוא נכנס עם הקוד.' : 'שולחים את ההזמנה, והחבר נכנס בלחיצה על הקישור.') : 'כולם כאן? אפשר להתחיל.') : 'מחכים שהמשחק יתחיל אצל מי שפתח את החדר.';
+  $('lobbyMsg').textContent = net.host ? (roster.length < 2 ? (window.claude ? 'מזמינים חבר לעמוד לפי המייל שלו (לא בקישור ציבורי), והוא נכנס עם הקוד.' : 'שולחים את ההזמנה, והחבר נכנס בלחיצה על הקישור.') : 'כולם כאן? אפשר להתחיל.') : 'מחכים שהמשחק יתחיל אצל מי שפתח את החדר.';
   if (S.mode === 'menu') show('sLobby');
 }
 function hostSync() { if (!net?.host) return; net.send({ t: 'room', list: roster.map(p => [p.id, p.name]), host: me, live: room.live, seats: room.seats, n: S.n, st: room.live ? { b: S.phase === 'run' ? S.saved : table.save(), g: S.game } : null }); lobby(); }

@@ -43,7 +43,7 @@ python3 -m http.server 8123 --directory billiards
 | `js/main.js` | תורות, מגע ומסכים |
 | `tools/` | איך נוצרו החדר והטקסטורות (Python ו-Blender). לא נדרש כדי לשחק |
 
-השולחן, המקל והמנורה עוצבו ב-3D Builds. החדר נבנה ב-Blender, והתאורה חושבה ב-Cycles ונשמרה במפות אור.
+השולחן, המקל והמנורה עוצבו ב-3D Builds. החדר נבנה ב-Blender, והתאורה חושבה ב-Cycles ונשמרה במפות אור. העץ, הלבנים, הרצפה, העור והטיח צולמו מחומרים אמיתיים, ובקבוקי היין, כיסאות הבר ולוח החצים הם מודלים סרוקים, כולם מ-[Poly Haven](https://polyhaven.com).
 
 ## בדיקות
 
@@ -54,4 +54,4 @@ node tests/friends.e2e.mjs        # שלושה טלפונים בחדר אחד (�
 
 ## רישיונות
 
-three.js ו-PeerJS ברישיון MIT, הגופנים Rubik ו-Suez One ברישיון OFL. הטקסטים המלאים ב-`vendor/`.
+three.js ו-PeerJS ברישיון MIT, הגופנים Rubik ו-Suez One ברישיון OFL, והחומרים והמודלים של Poly Haven ברישיון CC0 (חופשי לכל שימוש). הטקסטים המלאים ב-`vendor/`.
