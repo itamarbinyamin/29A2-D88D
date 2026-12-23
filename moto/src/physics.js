@@ -17,12 +17,13 @@ export class BikeSim {
     this.map.locate(this.x, this.z, -1, this.loc); this.y = this.map.height(this.x, this.z, this.loc); this.s = this.loc.s; return this;
   }
   ground(x, z, hint) { return this.map.height(x, z, this.map.locate(x, z, hint, this._l)); }
+  _boosted() { const s = this.spec, k = Math.round(this.bst * 8) / 8; if (this._bs !== s || this._bk !== k) { this._bs = s; this._bk = k; this._bo = { ...s, kw: s.kw * (1 + 1.1 * k), vg: s.vg.map(v => v * (1 + .16 * k)) }; } return this._bo; }
   get heading() { return this.yaw + this.drift; }
 
   // inp: throttle brake steer, plus wheelie / stoppie / rear (buttons, 0..1)
   step(dt, inp) {
     this.impact = 0; this.scrape = 0; if (this.ghostT > 0) this.ghostT -= dt; if (this.crash) return this._crashStep(dt);
-    const S = this.spec, M = S.m, map = this.map, L = this.loc, e = k => 1 - Math.exp(-dt * k); map.locate(this.x, this.z, L.i ?? -1, L); this.s = L.s;
+    this.bst = lerp(this.bst || 0, this.boost ? 1 : 0, 1 - Math.exp(-dt * 5)); const S = this.bst > .01 ? this._boosted() : this.spec, M = S.m, map = this.map, L = this.loc, e = k => 1 - Math.exp(-dt * k); map.locate(this.x, this.z, L.i ?? -1, L); this.s = L.s;
     const raw = map.rough(L), off = this.offroad = raw * (S.dirt ? .35 : 1), mu = lerp(S.mu, S.dirt ? .95 : .62, raw), v = this.v, bw = inp.wheelie || 0, bs = inp.stoppie || 0, br = inp.rear || 0;
     this.thr = lerp(this.thr, inp.throttle, e(14)); this.brk = lerp(this.brk, Math.max(inp.brake, 0), e(16));
 

@@ -4,16 +4,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF, RAIL_AT, WORLD, START_S, mulberry, fbm, noise, smooth, clamp } from './track.js';
 
 export const TIMES = {
-  day:    { name: 'Day', el: 48, sun: 0xfff1dc, sunI: 3.3, env: .62, fog: 0xaebfd6, fogD: .00036, sky: 2.0, tree: [1.12, 1.08, 1.0], exposure: .92, sea: 0x0b3350 },
+  day:    { name: 'Day', el: 48, sun: 0xfff1dc, sunI: 3.3, env: .62, fog: 0xb9c8da, fogD: .00030, sky: 2.0, tree: [1.12, 1.08, 1.0], exposure: .92, sea: 0x0b3350 },
   sunset: { name: 'Sunset', el: 11, sun: 0xffb070, sunI: 3.9, env: .95, fog: 0xc9bfb0, fogD: .00050, sky: 1.5, tree: [1.05, .84, .64], exposure: 1.12, sea: 0x103040 },
-  night:  { name: 'Night', el: 38, sun: 0xa9c4ff, sunI: .42, env: .42, fog: 0x0e1420, fogD: .00085, sky: .22, tree: [.13, .15, .19], exposure: 1.18, sea: 0x03080f, night: 1 },
+  rain:   { name: 'Rain', el: 42, sun: 0xdfe6ee, sunI: .5, env: .42, fog: 0x6f7b88, fogD: .0014, sky: .62, tree: [.62, .66, .68], exposure: 1.02, sea: 0x24343f, wet: 1 },
+  night:  { name: 'Night', el: 38, sun: 0xa9c4ff, sunI: .42, env: .42, fog: 0x0e1420, fogD: .00085, sky: .22, tree: [.13, .15, .19], exposure: 1.18, sea: 0x03080f, night: 1, wet: .75 },
 };
 const SUN_AZ = -.62; // where the sun of the panorama is turned to
 
 function canvasTex(w, h, draw, srgb = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
 export class World {
-  constructor(track, renderer, q, base, onProgress) { this.track = track; this.r = renderer; this.q = q; this.base = base; this.onProgress = onProgress; this.scene = new THREE.Scene(); this.trees = []; this.treeGrid = new Map(); this.time = { value: 0 }; this.lightTint = { value: new THREE.Vector3(1, 1, 1) }; this.night = { value: 0 }; }
+  constructor(track, renderer, q, base, onProgress) { this.track = track; this.r = renderer; this.q = q; this.base = base; this.onProgress = onProgress; this.scene = new THREE.Scene(); this.trees = []; this.treeGrid = new Map(); this.time = { value: 0 }; this.lightTint = { value: new THREE.Vector3(1, 1, 1) }; this.night = { value: 0 }; this.wet = { value: 0 }; }
 
   tex(f, srgb, rep = true) { return new THREE.TextureLoader().loadAsync(this.base + f).then(t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.q.aniso; return t; }); }
 
@@ -56,7 +57,7 @@ export class World {
     }
     sky.minFilter = THREE.LinearFilter; sky.generateMipmaps = false; const u = this.skyMat.uniforms; u.m.value = sky; u.k.value = t.sky; u.rot.value = SUN_AZ; u.fogC.value.copy(this.scene.fog.color); u.sun.value.copy(this.sunDir); u.sunC.value.set(t.sun).multiplyScalar(t.night ? .05 : 1);
     if (this.sea) this.sea.material.color.set(t.sea);
-    this.night.value = t.night ? 1 : 0; this.onTime?.(t);
+    this.night.value = t.night ? 1 : 0; this.wet.value = t.wet || 0; this.onTime?.(t);
   }
 
   _terrain() {
