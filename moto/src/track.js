@@ -125,6 +125,13 @@ export class Track {
     const bump = bn * smooth(9, 22, D) + crag * smooth(15, 52, D) * smooth(4, 14, w);
     return lerp(by, w, up ? t * .75 + .25 * t * t : t) + bump;
   }
+  // --- what the bike physics asks of a map ---
+  sea = .3;
+  rough(l) { return smooth(ROAD_HALF, ROAD_HALF + 1.8, Math.abs(l.lat)); }
+  guide(l, yaw, v) { let dh = Math.atan2(l.tz, l.tx) - yaw; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); if (Math.cos(dh) < .5 || Math.abs(l.lat) > 9) return null; const i = this.at(l.s + v * .32).i; return { dh, lat: l.lat, ff: Math.atan(v * v * this.k[i] / 9.81) }; }
+  solid(x, z, r, l) { const a = Math.abs(l.lat), side = Math.sign(l.lat), lim = RAIL_AT - .04 - r, w = this.world, bar = w?.barS && l.s > w.barS[0] && l.s < w.barS[1];
+    if (l.i >= 0 && a > lim && a < lim + 2.6 && ((side > 0 ? this.railR : this.railL)[l.i] || bar)) return { nx: l.tz * side, nz: -l.tx * side, pen: a - lim, soft: 0 }; return a > 9 && w ? w.obstacle(x, z, r) : null; }
+  respawn(b) { return this.at(b.s, clamp(b.loc.lat, -2.5, 2.5) * .5); }
   _rails() { // guard rails: outside of real corners, and wherever the ground falls away
     const N = this.n; this.railL = new Uint8Array(N); this.railR = new Uint8Array(N);
     for (let i = 0; i < N; i++) for (const side of [-1, 1]) {

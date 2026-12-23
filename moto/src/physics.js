@@ -1,106 +1,120 @@
-// Motorcycle dynamics: lean-to-steer, friction circle, gearbox, aero, suspension pitch,
-// wheelies / stoppies, off-road, guard rails, crashes. SI units.
-import { clamp, lerp, smooth, RAIL_AT, ROAD_HALF, noise } from './track.js';
-const G = 9.81, M = 275, WR = .315; // bike + rider mass, rear wheel radius
-const GEARS = [0, 2.6, 2.05, 1.7, 1.48, 1.32, 1.21], PRIMARY = 1.65 * 2.62;
-export const IDLE = 1300, REDLINE = 14200;
-const torque = r => { r = clamp(r, 0, 15000) / 1000; return 114 * (.42 + .58 * smooth(1, 8.5, r)) * (1 - .30 * smooth(11.4, 14.6, r)) * (r > 14.3 ? 0 : 1); };
+// Motorcycle dynamics: lean-to-steer, friction circle, gearbox, aero, real wheelie / stoppie balance,
+// rear-wheel drift, burnouts, jumps and flips, crashes. SI units. Works on any map that offers
+// locate / height / rough / guide / solid / respawn.
+import { clamp, lerp, smooth, noise } from './track.js';
+import { specOf } from './bikes.js';
+const G = 9.81, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+export const IDLE = 1300;
+const tq = n => (.5 + .5 * smooth(.05, .55, n)) * (1 - .28 * smooth(.8, 1, n)) * (n > 1.005 ? 0 : 1); // torque curve over rev fraction
+const PN = (() => { let m = 0; for (let i = 0; i <= 100; i++) m = Math.max(m, tq(i / 100) * i / 100); return m; })();
 
 export class BikeSim {
-  constructor(track, world) { this.track = track; this.world = world; this.loc = {}; this._l = {}; this.assist = 1; this.reset(0, 0); }
-  reset(s, lat = 0, v = 0) {
-    const p = this.track.at(s, lat); Object.assign(this, { x: p.x, z: p.z, y: p.y, yaw: p.yaw, v, vy: 0, air: false, lean: 0, leanV: 0, steer: 0, pitch: 0, pitchV: 0, wheelie: 0, gpitch: 0, rpm: IDLE, gear: 1, shiftT: 0, clutch: 1, tuck: 0,
-      crash: 0, crashT: 0, slip: 0, skid: 0, thr: 0, brk: 0, wheelF: 0, wheelR: 0, dive: 0, diveV: 0, impact: 0, offroad: 0, acc: 0, vx: 0, vz: 0, rough: 0, ghostT: 2, scrape: 0, _gy: undefined, rag: null });
-    this.track.locate(this.x, this.z, -1, this.loc); this.s = this.loc.s; return this;
+  constructor(map, spec) { this.map = map; this.spec = spec || specOf('sport'); this.loc = {}; this._l = {}; this._r = {}; this.assist = 1; this.aid = 1; }
+  reset(s, lat = 0, v = 0) { return this.place(this.map.at(s, lat), v); }
+  place(p, v = 0) {
+    Object.assign(this, { x: p.x, z: p.z, y: p.y ?? 0, yaw: p.yaw, v, vy: 0, air: false, airT: 0, lean: 0, leanV: 0, steer: 0, pitch: 0, wheelie: 0, wv: 0, gpitch: 0, pv: 0, spun: 0, drift: 0, burn: 0, rpm: this.spec.idle, gear: 1, shiftT: 0, tuck: 0,
+      crash: 0, crashT: 0, slip: 0, skid: 0, thr: 0, brk: 0, wheelF: 0, wheelR: 0, dive: 0, diveV: 0, impact: 0, offroad: 0, acc: 0, vx: 0, vz: 0, ghostT: 2, scrape: 0, _gy: undefined, rag: null, landed: null });
+    this.map.locate(this.x, this.z, -1, this.loc); this.y = this.map.height(this.x, this.z, this.loc); this.s = this.loc.s; return this;
   }
-  ground(x, z, hint) { const l = this.track.locate(x, z, hint, this._l); return this.track.height(x, z, l); }
+  ground(x, z, hint) { return this.map.height(x, z, this.map.locate(x, z, hint, this._l)); }
+  get heading() { return this.yaw + this.drift; }
 
+  // inp: throttle brake steer, plus wheelie / stoppie / rear (buttons, 0..1)
   step(dt, inp) {
-    this.impact = 0; this.scrape = 0; if (this.ghostT > 0) this.ghostT -= dt;
-    if (this.crash) return this._crashStep(dt);
-    const tr = this.track, L = this.loc; tr.locate(this.x, this.z, L.i ?? -1, L); this.s = L.s;
-    const alat = Math.abs(L.lat), off = this.offroad = smooth(ROAD_HALF, ROAD_HALF + 1.8, alat); const mu = lerp(1.28, .62, off);
-    this.thr = lerp(this.thr, inp.throttle, 1 - Math.exp(-dt * 14)); this.brk = lerp(this.brk, inp.brake, 1 - Math.exp(-dt * 16)); const v = this.v;
+    this.impact = 0; this.scrape = 0; if (this.ghostT > 0) this.ghostT -= dt; if (this.crash) return this._crashStep(dt);
+    const S = this.spec, M = S.m, map = this.map, L = this.loc, e = k => 1 - Math.exp(-dt * k); map.locate(this.x, this.z, L.i ?? -1, L); this.s = L.s;
+    const raw = map.rough(L), off = this.offroad = raw * (S.dirt ? .35 : 1), mu = lerp(S.mu, S.dirt ? .95 : .62, raw), v = this.v, bw = inp.wheelie || 0, bs = inp.stoppie || 0, br = inp.rear || 0;
+    this.thr = lerp(this.thr, inp.throttle, e(14)); this.brk = lerp(this.brk, Math.max(inp.brake, 0), e(16));
+
+    // --- burnout: front brake + throttle at a standstill spins the rear wheel ---
+    const burn = v < 1.2 && !this.air && inp.throttle > .5 && (inp.brake > .5 || br > .5); this.burn = lerp(this.burn, burn ? 1 : 0, e(burn ? 6 : 9));
+    if (this.burn > .3 && burn) { const w = clamp(inp.steer, -1, 1) * 2.3 * this.burn, wb = S.wb || .7, fx = this.x + Math.cos(this.yaw) * wb, fz = this.z + Math.sin(this.yaw) * wb; this.yaw += w * dt; const nx = fx - Math.cos(this.yaw) * wb, nz = fz - Math.sin(this.yaw) * wb; if (!map.solid(nx, nz, .35, L, this.y)) { this.x = nx; this.z = nz; } }
 
     // --- gearbox ---
-    const ratio = GEARS[this.gear] * PRIMARY, wr = v / WR * ratio * 9.549; this.shiftT = Math.max(0, this.shiftT - dt);
-    const slipClutch = this.gear === 1 && wr < 5200 ? this.thr : 0; const want = Math.max(wr, IDLE + slipClutch * 5200); this.rpm = lerp(this.rpm, want, 1 - Math.exp(-dt * (this.shiftT > 0 ? 16 : 26)));
-    if (this.shiftT <= 0 && !this.air) { const up = lerp(7600, 13700, this.thr); if (wr > up && this.gear < 6) { this.gear++; this.shiftT = .11; this.shifted = 1; } else if (this.gear > 1) { const lower = v / WR * GEARS[this.gear - 1] * PRIMARY * 9.549; if (lower < lerp(5200, 11200, Math.max(this.thr, this.brk))) { this.gear--; this.shiftT = .1; this.shifted = -1; } } }
+    const N = S.vg.length, frac = g => v / S.vg[g - 1]; let n = frac(this.gear); this.shiftT = Math.max(0, this.shiftT - dt);
+    const launch = this.gear === 1 && n < .42 ? .42 * this.thr : 0, idle = S.idle / S.red; const want = this.burn > .3 ? .86 : N === 1 ? Math.max(idle, lerp(.3, .62, this.thr) * smooth(0, 4, v + this.thr * 4), n) : Math.max(n, idle, launch);
+    this.rpm = lerp(this.rpm, (this.air ? Math.max(want, this.thr * .92) : want) * S.red, e(this.shiftT > 0 ? 16 : 24));
+    if (this.shiftT <= 0 && !this.air && this.burn < .3) { if (n > lerp(.56, .965, this.thr) && this.gear < N) { this.gear++; this.shiftT = S.shift; } else if (this.gear > 1 && frac(this.gear - 1) < lerp(.40, .80, Math.max(this.thr, this.brk))) { this.gear--; this.shiftT = S.shift * .9; } }
 
     // --- longitudinal ---
-    const latG = Math.abs(Math.tan(this.lean)); const gripLeft = Math.sqrt(Math.max(.04, 1 - Math.min(.97, (latG / mu) ** 2))) * mu * M * G;
-    let drive = this.shiftT > 0 ? 0 : torque(Math.max(this.rpm, 4200 * this.thr)) * ratio * .93 / WR * this.thr; drive = Math.min(drive, M * G * .98); // front wheel lift limit
-    const tc = gripLeft * .92; this.slip = 0; if (drive > tc) { this.slip = clamp((drive - tc) / tc, 0, 1); drive = tc; }
-    const brake = Math.min(this.brk * M * G * 1.08, gripLeft * .97); if (this.brk > .8 && v > 8) this.slip = Math.max(this.slip, .18 * this.brk + off * .4);
-    const cda = lerp(.47, .385, this.tuck); this.tuck = lerp(this.tuck, v > 38 && this.thr > .7 && Math.abs(this.lean) < .35 ? 1 : 0, 1 - Math.exp(-dt * 2.6));
-    const eng = this.thr < .05 && v > 2 ? 190 + 26 * ratio : 0; const roll = 60 + off * (520 + v * 42); let F = 0;
-    if (!this.air) { F = drive - (v > .15 ? brake + eng + roll : Math.max(0, brake - drive)) - M * G * L.slope * Math.cos(this.yaw - Math.atan2(L.tz, L.tx)) * .85; } F -= .5 * 1.2 * cda * v * v;
-    const a = F / M; this.acc = lerp(this.acc, a, 1 - Math.exp(-dt * 12)); this.v = Math.max(0, v + a * dt); if (this.v < .25 && inp.throttle < .04) this.v = 0;
+    const latG = Math.abs(Math.tan(this.lean)), grip = Math.sqrt(Math.max(.05, 1 - Math.min(.96, (latG / mu) ** 2))) * mu * M * G, vg = S.vg[this.gear - 1], rf = Math.max(n, launch, idle * 1.5);
+    let drive = this.shiftT > 0 ? drive0(this) : N === 1 ? Math.min(S.kw * 930 / Math.max(v, 4.5), M * 3.6) * (n > 1 ? 0 : 1) : S.kw * 1000 * .93 * tq(rf) / PN / vg; drive *= this.thr; this.slip = 0; if (drive > grip * .92) { this.slip = clamp((drive - grip * .92) / grip, 0, 1); drive = grip * .92; }
+    if (this.burn > .3) { drive = 0; this.slip = 1; }
+    const wh = this.wheelie; let brake = this.brk * M * G * 1.05 * S.brk * (wh > .15 ? .5 : 1) + br * M * G * .30; brake = Math.min(brake, grip * .97); if (this.brk > .8 && v > 8) this.slip = Math.max(this.slip, .15 * this.brk + off * .4);
+    if (bs && v > 4 && !this.air) brake = Math.max(brake, M * lerp(7.6, 2.4, smooth(-.15, -.62, wh)));
+    this.tuck = lerp(this.tuck, v > S.vg.at(-1) * .5 && this.thr > .7 && Math.abs(this.lean) < .35 && Math.abs(wh) < .1 && !(S.pose?.up > .4) ? 1 : 0, e(2.6)); const cda = S.cda * lerp(1, .82, this.tuck) * (1 + Math.max(0, wh) * .3);
+    const eng = this.thr < .05 && v > 2 ? M * (.55 + .5 * n) : 0, roll = 60 + off * (420 + v * 36) + Math.abs(this.drift) * M * (this.thr > .3 ? 1.6 : 4.2);
+    let F = this.air ? 0 : drive - (v > .15 ? brake + eng + roll : Math.max(0, brake - drive)) - M * G * Math.sin(this.gpitch); if (this.burn > .3) F = -brake; F -= .6 * cda * v * v;
+    const a = F / M; this.acc = lerp(this.acc, a, e(12)); this.v = Math.max(0, v + a * dt); if (this.v < .25 && inp.throttle < .04) this.v = 0;
+
+    // --- wheelie and stoppie: the bike balances over one wheel ---
+    if (!this.air) {
+      const R = Math.hypot(S.b, S.h), th = Math.atan2(S.h, S.b), bal = Math.PI / 2 - th; let w = this.wheelie, wv = this.wv, acc;
+      if (w >= 0 && !bs) { // moment about the rear contact patch
+        const nat = Math.max(0, drive / M) * R * Math.sin(th + w) - G * R * Math.cos(th + w), can = v > 1.6 && this.thr > .08;
+        if (bw && can) { const tgt = bal * .97 + (this.thr - .75) * .16 + Math.sin(this.s0 = (this.s0 || 0) + dt * 2.1) * .03; const pd = clamp((tgt - w) * 26 - wv * 8.5, -13, 9.5); acc = this.aid >= 1 ? pd : lerp(nat + (w < .55 ? 9 : -.5), pd, this.aid * .75) - (br * 14); if (w < .02) wv = Math.max(wv, .55); }
+        else { acc = nat - wv * 1.6 - (this.aid >= 1 && w > .22 ? 7 : 0) - br * 12 - this.brk * 14; if (this.aid && nat > 0 && w > .16) acc = Math.min(acc, (.24 - w) * 30 - wv * 6); if (w > .05 && acc > -3 && !bw && nat < 0) acc = -3; }
+      } else if (w <= 0) { const nat = -(brake / M * R * Math.sin(th - w) - G * R * Math.cos(th - w)); // about the front patch
+        if (bs && v > 3.2) { const pd = clamp((-bal * .92 - w) * 24 - wv * 8, -11, 11); acc = pd; if (w > -.02) wv = Math.min(wv, -.6); } else acc = Math.max(nat, 5) - wv * 2; } else acc = -9 - wv * 2;
+      wv += clamp(acc, -26, 26) * dt; const w1 = w + wv * dt; if ((w > 0 && w1 <= 0) || (w < 0 && w1 >= 0) || (w === 0 && Math.abs(w1) < 1e-5)) { this.diveV += clamp(wv * .16, -.5, .5) * Math.sign(w || 1); if (Math.abs(wv) > 2.6) this.impact = Math.max(this.impact, .14); w = 0; wv = 0; } else w = w1;
+      if (w === 0) wv = Math.max(0, wv); this.wheelie = w; this.wv = wv; if (w > 1.32) return this._wipe('loop', 0); if (w < -1.15) return this._wipe('high', 0);
+    } else { this.wheelie = lerp(this.wheelie, 0, e(4)); this.wv = 0; }
 
     // --- lean & steering --- positive = right
-    const vv = Math.max(this.v, .5), maxLean = Math.min(Math.atan(mu * .985), Math.atan(vv * vv / (G * 4.2)));
-    const u = clamp(inp.steer, -1, 1), hdg = Math.atan2(L.tz, L.tx); let dh = hdg - this.yaw; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); const along = Math.cos(dh);
+    const vv = Math.max(this.v, .5), one = smooth(.12, .4, Math.abs(this.wheelie)), maxLean = Math.min(Math.atan(mu * .985) * S.lean, Math.atan(vv * vv / (G * 3.4))) * lerp(1, .42, one), u = clamp(inp.steer, -1, 1);
     let target = Math.sign(u) * Math.pow(Math.abs(u), 1.25) * maxLean * lerp(1, .8, smooth(35, 80, vv));
-    if (this.assist && along > .5 && alat < 9) { // rider aid: hold the curve of the road and settle parallel to it when you let go
-      const look = tr.at(L.s + vv * .32), ff = Math.atan(vv * vv * tr.k[look.i] / G); const settle = clamp((dh * 2.6 - L.lat * .035) * smooth(3, 14, vv), -.5, .5); const free = 1 - Math.abs(u) * .8;
-      target += this.assist * (clamp(ff, -.88, .88) * (u * ff < 0 ? .4 : 1) + settle * free); }
-    target = clamp(target, -maxLean, maxLean);
-    const w = lerp(8.2, 5.4, smooth(15, 75, vv)) * (this.air ? .25 : 1); this.leanV += ((target - this.lean) * w * w - this.leanV * 2 * w * .92) * dt; this.leanV = clamp(this.leanV, -3.4, 3.4); this.lean += this.leanV * dt;
-    if (!this.air) { const bankFx = -L.bank * along; const yr = G * Math.tan(clamp(this.lean + bankFx * -.6, -1.05, 1.05)) / vv; this.yaw += yr * dt; this.steer = lerp(this.steer, clamp(1.42 * yr / Math.max(vv, 2.2) * 1.25 - this.leanV * .035, -.5, .5), 1 - Math.exp(-dt * 14)); }
-    // sliding out: too much lean for the surface
-    if (off > .7 && Math.abs(this.lean) > .62 && vv > 17) { this.skid += dt * 2.4; } else this.skid = Math.max(0, this.skid - dt * 2); if (this.skid > .55) return this._wipe('low', 0);
+    const gd = this.assist ? map.guide(L, this.yaw, vv, this) : null; if (gd) { const settle = clamp((gd.dh * 2.6 - gd.lat * .035) * smooth(3, 14, vv), -.5, .5); target += this.assist * (clamp(gd.ff, -.88, .88) * (u * gd.ff < 0 ? .4 : 1) + settle * (1 - Math.abs(u) * .8)) * (gd.k ?? 1); }
+    target = clamp(target, -maxLean, maxLean); const w0 = lerp(8.4, 5.4, smooth(15, 75, vv)) * Math.sqrt(S.turn) * (this.air ? .25 : 1); this.leanV += ((target - this.lean) * w0 * w0 - this.leanV * 2 * w0 * .92) * dt; this.leanV = clamp(this.leanV, -3.6, 3.6); this.lean += this.leanV * dt;
+    // rear brake breaks the back wheel loose
+    const dT = br && !this.air && this.v > 6 && Math.abs(this.wheelie) < .1 ? (Math.abs(u) > .12 ? Math.sign(u) * (.30 + .42 * Math.abs(u)) : this.drift * .97) : 0; this.drift = lerp(this.drift, dT, e(dT ? 3.6 : 4.2)); if (Math.abs(this.drift) < .002) this.drift = 0; if (Math.abs(this.drift) > .1) this.slip = Math.max(this.slip, Math.abs(this.drift) * 1.5);
+    if (!this.air && this.burn < .3) { const yr = G * Math.tan(clamp(this.lean, -1.08, 1.08)) / vv + this.drift * 1.15 * smooth(4, 12, vv) * lerp(1, .55, smooth(20, 45, vv)); this.yaw += yr * dt; this.steer = lerp(this.steer, clamp(1.75 * yr / Math.max(vv, 2.2) - this.leanV * .035 - this.drift * .9, -.55, .55), e(14)); } else if (this.burn > .3) this.steer = lerp(this.steer, u * .4, e(8));
+    if (off > .7 && Math.abs(this.lean) > .62 && vv > 17) this.skid += dt * 2.4; else this.skid = Math.max(0, this.skid - dt * 2); if (this.skid > .55) return this._wipe('low', 0);
 
     // --- integrate ---
-    const cx = Math.cos(this.yaw), cz = Math.sin(this.yaw); this.vx = cx * this.v; this.vz = cz * this.v; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt;
-    tr.locate(this.x, this.z, L.i, L); this._walls(L); if (this.crash) return;
-    const gy = tr.height(this.x, this.z, L); const fy = this.ground(this.x + cx * .72, this.z + cz * .72, L.i), ry = this.ground(this.x - cx * .72, this.z - cz * .72, L.i); const slope = Math.atan2(fy - ry, 1.44);
-    const climb = (gy - (this._gy ?? gy)) / dt; this._gy = gy;
-    if (this.air) { this.vy -= G * dt; if (this.y <= gy) { const hit = this.vy - clamp(climb, -20, 20); this.y = gy; this.air = false; this.diveV += hit * .05; this.impact = Math.max(this.impact, -hit / 9); if (hit < -11 || (Math.abs(this.lean) > .75 && hit < -3)) return this._wipe('low', 0); } }
-    else if (this.vy - G * dt * 1.6 > climb + .9 && this.v > 12) { this.air = true; this.vy = Math.min(this.vy, 9); } else { this.y = gy; this.vy = clamp(climb, -14, 14); }
-    if (Math.abs(climb) > 30) { this.y = gy; this.air = false; }
+    const cx = Math.cos(this.yaw), cz = Math.sin(this.yaw), wb = S.wb || .7; this.vx = cx * this.v; this.vz = cz * this.v; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; map.locate(this.x, this.z, L.i, L);
+    const o = map.solid(this.x, this.z, .38, L, this.y); if (o && this.bump(-o.nx, -o.nz, o.pen, o.soft)) return;
+    const gy = map.height(this.x, this.z, L), fy = this.ground(this.x + cx * wb, this.z + cz * wb, L.i), ry = this.ground(this.x - cx * wb, this.z - cz * wb, L.i); let slope = Math.atan2(fy - ry, 2 * wb); if (Math.abs(slope) > .62) slope = 0; const cl = Math.max(2, this.v * .8), climb = clamp((gy - (this._gy ?? gy)) / dt, -60, cl); this._gy = gy;
+    if (this.air) {
+      this.airT += dt; this.vy -= G * dt; const c = bw - bs; this.pv += c * 11 * dt; if (!c) this.pv *= Math.exp(-dt * 2.4); this.pv = clamp(this.pv, -6.4, 6.4); this.gpitch += this.pv * dt; this.spun += this.pv * dt; if (!c && this.aid) this.gpitch += wrap(Math.atan2(this.vy, Math.max(6, this.v)) * .7 - this.gpitch) * dt * 1.7 * this.aid;
+      if (this.y <= gy) { const hit = this.vy - clamp(climb, -20, 20), tilt = Math.abs(wrap(this.gpitch + this.wheelie - slope)), flips = Math.floor((Math.abs(this.spun) + .9) / 6.283); this.y = gy; this.air = false; this.vy = 0; this.diveV += clamp(hit * .05, -.9, .9); this.impact = Math.max(this.impact, -hit / 11); this.landed = { t: this.airT, flips: Math.sign(this.spun) * flips }; if (hit < -17 || tilt > .95 || (Math.abs(this.lean) > .8 && hit < -3)) return this._wipe('low', 0); this.gpitch = slope + clamp(wrap(this.gpitch - slope), -.5, .5); }
+    } else if (this.vy - G * dt * 1.6 > climb + .9 && this.v > 5) { this.air = true; this.airT = 0; this.spun = 0; this.vy = Math.min(this.vy, 15); this.pv = this.wheelie > .1 ? 1.2 : 0; this.gpitch += this.wheelie; this.wheelie = 0; } else { this.y = gy; this.vy = clamp(climb, -14, 15); }
+    if (Math.abs(climb) > 60) { this.y = Math.max(this.y, gy); }
 
-    // --- pitch: suspension, wheelie, stoppie ---
-    this.gpitch = lerp(this.gpitch, this.air ? this.gpitch - .1 * dt : slope, 1 - Math.exp(-dt * 22)); const bumps = (noise(this.x * .9, this.z * .9) - .5) * (off * 1.0 + .06) * smooth(2, 18, this.v); this.rough = bumps;
-    const dv = clamp(-this.acc / G, -1, 1.05); this.diveV += ((dv * .05 + bumps * .07 - this.dive) * 210 - this.diveV * 17) * dt; this.dive += this.diveV * dt;
-    const lift = this.gear <= 3 && this.thr > .93 && this.acc > 6.4 && Math.abs(this.lean) < .3 ? .2 * smooth(6.4, 9, this.acc) : this.brk > .95 && this.acc < -9 && this.v > 5 ? -.09 : 0; this.wheelie = lerp(this.wheelie, lift, 1 - Math.exp(-dt * (Math.abs(lift) > Math.abs(this.wheelie) ? 2.4 : 5)));
-    this.pitch = this.gpitch + this.wheelie - this.dive; this.wheelR += this.v / WR * dt; this.wheelF += (this.wheelie > .03 ? this.v * .97 : this.v) / .3 * dt;
-    if (gy < .3) return this._wipe('water', 0);
+    // --- suspension ---
+    if (!this.air) this.gpitch = lerp(this.gpitch, slope, e(22)); const bumps = (noise(this.x * .9, this.z * .9) - .5) * (off + .05) * smooth(2, 18, this.v); const dv = clamp(-this.acc / G, -1, 1.05); this.diveV += ((dv * .05 + bumps * .07 - this.dive) * 210 - this.diveV * 17) * dt; this.dive += this.diveV * dt;
+    this.pitch = this.gpitch + this.wheelie - this.dive * (1 - one); this.wheelR += (this.burn > .3 ? 26 : this.v + this.slip * 6 * this.thr) / S.wr * dt; this.wheelF += (this.wheelie > .03 ? this.v * .97 : this.v) / .3 * dt;
+    if (gy < map.sea) return this._wipe('water', 0);
   }
 
-  _walls(L) {
-    const tr = this.track, side = Math.sign(L.lat), lim = RAIL_AT - .42, a = Math.abs(L.lat); const rail = (side > 0 ? tr.railR : tr.railL)[L.i], bar = this.world?.barS && L.s > this.world.barS[0] && L.s < this.world.barS[1];
-    if ((rail || bar) && a > lim && a < lim + 2.6) {
-      const nx = -L.tz * side, nz = L.tx * side, vn = this.vx * nx + this.vz * nz; // outward normal speed
-      this.x -= nx * (a - lim); this.z -= nz * (a - lim); L.lat = side * lim;
-      if (vn > 0) { this.impact = Math.max(this.impact, vn / 10); this.scrape = 1; if (vn > 8.5) return this._wipe('high', 1, nx, nz); const hdg = Math.atan2(L.tz, L.tx); let dh = hdg - this.yaw; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); const fwd = Math.abs(dh) < Math.PI / 2 ? dh : dh - Math.sign(dh) * Math.PI; this.yaw += fwd * 1.06; this.v *= 1 - vn * .035; this.leanV -= side * vn * .16; }
-    }
-    if (a > 9 && this.world) { const o = this.world.obstacle(this.x, this.z, .35); if (o) { const vn = -(this.vx * o.nx + this.vz * o.nz); this.x += o.nx * o.pen; this.z += o.nz * o.pen; if (vn > 7) return this._wipe('high', 1, -o.nx, -o.nz); if (vn > 0) { this.v *= .5; this.impact = .5; } } }
+  // hit something: (nx,nz) points into it. returns true when it ends in a crash
+  bump(nx, nz, pen, soft = 0) {
+    const vn = this.vx * nx + this.vz * nz; this.x -= nx * pen; this.z -= nz * pen; if (vn <= 0) return false; this.impact = Math.max(this.impact, vn / 10); if (vn > (soft ? 15 : 8.5)) { this._wipe('high', 1, nx, nz); return true; }
+    const tx = this.vx - nx * vn, tz = this.vz - nz * vn, vt = Math.hypot(tx, tz); if (vt > 1.5) { this.scrape = 1; this.yaw += wrap(Math.atan2(tz, tx) + Math.sign(wrap(Math.atan2(tz, tx) - Math.atan2(nz, nx))) * .03 - this.yaw); this.v = vt * (1 - Math.min(.3, vn * .02)); this.leanV -= Math.sign(nx * -this.vz + nz * this.vx) * vn * .14; } else { this.v *= .15; this.wheelie = 0; this.wv = 0; } this.vx = Math.cos(this.yaw) * this.v; this.vz = Math.sin(this.yaw) * this.v; return false;
   }
 
   _wipe(kind, bounce, nx = 0, nz = 0) {
-    this.crash = kind === 'low' ? 1 : kind === 'high' ? 2 : 3; this.crashT = 0; this.impact = 1.4; this.fallSide = Math.sign(this.lean || this.leanV || (Math.random() - .5)); let vx = this.vx, vz = this.vz;
-    const r = this.rag = { x: this.x, y: this.y + .85, z: this.z, vx, vy: kind === 'high' ? 4.5 : 1.2, vz, roll: 0, spin: Math.min(9, this.v * .3) * this.fallSide, yaw: this.yaw };
-    if (bounce) { const vn = vx * nx + vz * nz; vx -= nx * vn * 1.35; vz -= nz * vn * 1.35; r.vx = vx * .8 + nx * vn * .15; r.vz = vz * .8 + nz * vn * .15; } this.cvx = vx * .9; this.cvz = vz * .9; this.cspin = (Math.random() - .5) * 5 + this.fallSide * 1.5; this.bounced = bounce; this.cvy = kind === 'high' ? 2.6 : 0;
+    this.crash = kind === 'low' ? 1 : kind === 'water' ? 3 : 2; this.crashT = 0; this.impact = 1.4; this.fallSide = Math.sign(this.lean || this.leanV || (Math.random() - .5)); this.yaw = this.heading; this.drift = 0; let vx = this.vx, vz = this.vz; const fly = kind === 'high' || kind === 'loop';
+    const r = this.rag = { x: this.x, y: this.y + .85, z: this.z, vx, vy: fly ? 3.6 + Math.min(2, this.v * .05) : 1.2, vz, roll: 0, spin: Math.min(9, 2 + this.v * .25) * this.fallSide, yaw: this.yaw }; if (kind === 'loop') { r.vx *= .75; r.vz *= .75; }
+    if (bounce) { const vn = vx * nx + vz * nz; vx -= nx * vn * 1.35; vz -= nz * vn * 1.35; r.vx = vx * .8 + nx * vn * .15; r.vz = vz * .8 + nz * vn * .15; } this.cvx = vx * .9; this.cvz = vz * .9; this.cspin = (Math.random() - .5) * 5 + this.fallSide * 1.5; this.cvy = fly ? 2.6 : Math.max(0, this.vy); this.gpitch = wrap(this.gpitch + this.wheelie);
   }
   _crashStep(dt) {
-    this.crashT += dt; const f = kindFric(this.loc) * dt, sl = (vx, vz) => { const v = Math.hypot(vx, vz); return v < f ? 0 : 1 - f / v; }; const k = sl(this.cvx, this.cvz); this.cvx *= k; this.cvz *= k; this.x += this.cvx * dt; this.z += this.cvz * dt; this.v = Math.hypot(this.cvx, this.cvz); this.vx = this.cvx; this.vz = this.cvz; this.yaw += this.cspin * dt; this.cspin *= Math.exp(-dt * (this.v < 2 ? 5 : .8));
-    this.track.locate(this.x, this.z, this.loc.i, this.loc); const L = this.loc, tr = this.track, side = Math.sign(L.lat), rail = (side > 0 ? tr.railR : tr.railL)[L.i], lim = RAIL_AT - .5;
-    if (rail && Math.abs(L.lat) > lim && Math.abs(L.lat) < lim + 2.5) { const nx = -L.tz * side, nz = L.tx * side, vn = this.cvx * nx + this.cvz * nz; if (vn > 0) { this.cvx -= nx * vn * 1.3; this.cvz -= nz * vn * 1.3; } this.x -= nx * (Math.abs(L.lat) - lim); this.z -= nz * (Math.abs(L.lat) - lim); }
-    const gy = Math.max(-1.2, tr.height(this.x, this.z, L)); this.cvy -= G * dt; this.y = Math.max(gy, this.y + this.cvy * dt); if (this.y <= gy) this.cvy = Math.max(0, -this.cvy * .25);
-    this.lean = lerp(this.lean, this.fallSide * 1.33, 1 - Math.exp(-dt * 7)); this.gpitch = lerp(this.gpitch, 0, dt * 2); this.pitch = this.gpitch; this.thr = 0; this.brk = 0; this.rpm = lerp(this.rpm, 0, dt * 2); this.wheelR += this.v * dt; this.scrape = this.y <= gy + .02 && this.v > 2 ? 1 : 0; this.slip = 0; this.wheelie = 0; this.steer = lerp(this.steer, .35 * this.fallSide, dt * 4);
-    const r = this.rag; r.vy -= G * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; tr.locate(r.x, r.z, L.i, this._l); const rg = Math.max(-1.2, tr.height(r.x, r.z, this._l)) + .16; if (r.y < rg) { r.y = rg; r.vy = Math.max(0, -r.vy * .3); const q = sl(r.vx, r.vz); r.vx *= q * .999; r.vz *= q * .999; r.spin *= Math.exp(-dt * 1.1); } const rv = Math.hypot(r.vx, r.vz); if (rv < 1.2) r.spin *= Math.exp(-dt * 6); r.roll += r.spin * dt;
-    if (this.crashT > 3.1) { const s = this.s; this.reset(s, clamp(L.lat, -2.5, 2.5) * .5, 0); this.respawned = 1; }
+    const map = this.map, L = this.loc; this.crashT += dt; const f = lerp(6.6, 9.2, map.rough(L)) * dt, sl = (vx, vz) => { const v = Math.hypot(vx, vz); return v < f ? 0 : 1 - f / v; }; const k = this.y <= (this._cg ?? 1e9) + .05 ? sl(this.cvx, this.cvz) : 1; this.cvx *= k; this.cvz *= k; this.x += this.cvx * dt; this.z += this.cvz * dt; this.v = Math.hypot(this.cvx, this.cvz); this.vx = this.cvx; this.vz = this.cvz; this.yaw += this.cspin * dt; this.cspin *= Math.exp(-dt * (this.v < 2 ? 5 : .8));
+    map.locate(this.x, this.z, L.i, L); const push = (p, vx, vz, l, r) => { const o = map.solid(p.x, p.z, r, l, p.y); if (!o) return; const vn = -(p[vx] * o.nx + p[vz] * o.nz); if (vn > 0) { p[vx] += o.nx * vn * 1.3; p[vz] += o.nz * vn * 1.3; } p.x += o.nx * o.pen; p.z += o.nz * o.pen; }; push(this, 'cvx', 'cvz', L, .5);
+    const gy = this._cg = Math.max(map.sea - 1.5, map.height(this.x, this.z, L)); this.cvy -= G * dt; this.y = Math.max(gy, this.y + this.cvy * dt); if (this.y <= gy) this.cvy = Math.max(0, -this.cvy * .25);
+    this.lean = lerp(this.lean, this.fallSide * 1.33, 1 - Math.exp(-dt * 7)); this.gpitch = lerp(this.gpitch, 0, Math.min(1, dt * 3)); this.pitch = this.gpitch; this.thr = 0; this.brk = 0; this.rpm = lerp(this.rpm, 0, dt * 2); this.wheelR += this.v * dt; this.scrape = this.y <= gy + .02 && this.v > 2 ? 1 : 0; this.slip = 0; this.burn = 0; this.wheelie = 0; this.wv = 0; this.air = false; this.steer = lerp(this.steer, .35 * this.fallSide, dt * 4);
+    const r = this.rag; r.vy -= G * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; map.locate(r.x, r.z, this._r.i ?? L.i, this._r); push(r, 'vx', 'vz', this._r, .35); const rg = Math.max(map.sea - 1.5, map.height(r.x, r.z, this._r)) + .16; if (r.y < rg) { r.y = rg; r.vy = Math.max(0, -r.vy * .3); const q = sl(r.vx, r.vz); r.vx *= q * .999; r.vz *= q * .999; r.spin *= Math.exp(-dt * 1.1); } if (Math.hypot(r.vx, r.vz) < 1.2) r.spin *= Math.exp(-dt * 6); r.roll += r.spin * dt;
+    if (this.crashT > 3.1) { this.place(map.respawn(this)); this.respawned = 1; }
   }
 }
-const kindFric = l => Math.abs(l.lat ?? 0) > 6 ? 9.2 : 6.6;
+const drive0 = () => 0;
 
-// computer riders: follow a racing line with a look-ahead speed target
+// computer riders: follow a racing line with a look-ahead speed target (circuit only)
 export class AI {
   constructor(sim, skill, lane, seed) { this.sim = sim; this.skill = skill; this.lane = lane; this.seed = seed; this.in = { throttle: 0, brake: 0, steer: 0 }; sim.assist = 0; this.t = seed * 9; }
   think(dt, others) {
-    const b = this.sim, tr = b.track; this.t += dt; const v = Math.max(b.v, 3), L = b.loc, la = clamp(v * .55, 6, 42), p = tr.at(b.s + la); let line = this.lane + Math.sin(this.t * .21 + this.seed) * 1.0; const kA = tr.k[tr.at(b.s + la * 1.4).i]; line = clamp(line + clamp(kA * 260, -2.6, 2.6), -4, 4);
-    for (const o of others) if (o !== b && !o.crash) { let ds = o.s - b.s; if (ds > 1 && ds < 16 && o.v < b.v + 1 && Math.abs(o.loc.lat - line) < 1.6) line += o.loc.lat > 0 ? -2.6 : 2.6; }
-    line = clamp(line, -4.2, 4.2); const tx = p.x - p.tz * line, tz = p.z + p.tx * line; let e = Math.atan2(tz - b.z, tx - b.x) - b.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); const curv = 2 * Math.sin(e) / la, need = Math.atan(v * v * curv / G); const mx = Math.min(Math.atan(1.26), Math.atan(v * v / (G * 4.2))) * lerp(1, .8, smooth(35, 80, v)); const r = clamp(need * 1.12 / mx, -1, 1); this.in.steer = Math.sign(r) * Math.pow(Math.abs(r), .8);
+    const b = this.sim, tr = b.map; this.t += dt; const v = Math.max(b.v, 3), L = b.loc, la = clamp(v * .55, 6, 42), p = tr.at(b.s + la); let line = this.lane + Math.sin(this.t * .21 + this.seed) * 1.0; const kA = tr.k[tr.at(b.s + la * 1.4).i]; line = clamp(line + clamp(kA * 260, -2.6, 2.6), -4, 4);
+    for (const o of others) if (o !== b && !o.crash) { const ds = o.s - b.s; if (ds > 1 && ds < 16 && o.v < b.v + 1 && Math.abs(o.loc.lat - line) < 1.6) line += o.loc.lat > 0 ? -2.6 : 2.6; }
+    line = clamp(line, -4.2, 4.2); const tx = p.x - p.tz * line, tz = p.z + p.tx * line, er = wrap(Math.atan2(tz - b.z, tx - b.x) - b.yaw), curv = 2 * Math.sin(er) / la, need = Math.atan(v * v * curv / G), mx = Math.min(Math.atan(b.spec.mu * .985) * b.spec.lean, Math.atan(v * v / (G * 3.4))) * lerp(1, .8, smooth(35, 80, v)), r = clamp(need * 1.12 / mx, -1, 1); this.in.steer = Math.sign(r) * Math.pow(Math.abs(r), .8);
     const vt = Math.min(tr.vmax[L.i ?? 0], tr.vmax[tr.at(b.s + v * .25).i]) * this.skill * .97, d = vt - v; this.in.throttle = clamp(d * .35 + .25, 0, 1) * (Math.abs(b.lean) > .8 ? .5 : 1); this.in.brake = d < -1.2 ? clamp(-d * .16, 0, 1) : 0; return this.in;
   }
 }

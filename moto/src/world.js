@@ -6,13 +6,14 @@ import { ROAD_HALF, RAIL_AT, WORLD, START_S, mulberry, fbm, noise, smooth, clamp
 export const TIMES = {
   day:    { name: 'צהריים', el: 48, sun: 0xfff1dc, sunI: 3.3, env: .62, fog: 0xaebfd6, fogD: .00036, sky: 2.0, tree: [1.12, 1.08, 1.0], exposure: .92, sea: 0x0b3350 },
   sunset: { name: 'שקיעה', el: 11, sun: 0xffb070, sunI: 3.9, env: .95, fog: 0xc9bfb0, fogD: .00050, sky: 1.5, tree: [1.05, .84, .64], exposure: 1.12, sea: 0x103040 },
+  night:  { name: 'לילה', el: 38, sun: 0xa9c4ff, sunI: .42, env: .42, fog: 0x0e1420, fogD: .00085, sky: .22, tree: [.13, .15, .19], exposure: 1.18, sea: 0x03080f, night: 1 },
 };
 const SUN_AZ = -.62; // where the sun of the panorama is turned to
 
 function canvasTex(w, h, draw, srgb = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
 export class World {
-  constructor(track, renderer, q, base, onProgress) { this.track = track; this.r = renderer; this.q = q; this.base = base; this.onProgress = onProgress; this.scene = new THREE.Scene(); this.trees = []; this.treeGrid = new Map(); this.time = { value: 0 }; this.lightTint = { value: new THREE.Vector3(1, 1, 1) }; }
+  constructor(track, renderer, q, base, onProgress) { this.track = track; this.r = renderer; this.q = q; this.base = base; this.onProgress = onProgress; this.scene = new THREE.Scene(); this.trees = []; this.treeGrid = new Map(); this.time = { value: 0 }; this.lightTint = { value: new THREE.Vector3(1, 1, 1) }; this.night = { value: 0 }; }
 
   tex(f, srgb, rep = true) { return new THREE.TextureLoader().loadAsync(this.base + f).then(t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.q.aniso; return t; }); }
 
@@ -22,11 +23,16 @@ export class World {
       this.tex('gravel_d.jpg', 1), this.tex('trees.webp', 1, false), this.tex('grass.webp', 1, false), this.tex('shrub.webp', 1, false)]);
     Object.assign(this, { T: { road, roadN, grass, grassN, rock, rockN, gravel, trees, tuft, shrub } });
     const step = async (f) => { f.call(this); this.onProgress?.(); await new Promise(r => setTimeout(r)); };
+    this._sun();
+    await step(this._terrain); await step(this._road); await step(this._rails); await step(this._trees); await step(this._grass); await step(this._sea); await step(this._props);
+    await this.setTime(time);
+  }
+  activate() { this.r.toneMappingExposure = this.timeCfg.exposure; }
+
+  _sun() {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = this.q.shadow > 0; this.scene.add(this.sun, this.sun.target);
     if (this.q.shadow) { this.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); const c = this.sun.shadow.camera, e = 34; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 260; this.sun.shadow.bias = -.0004; this.sun.shadow.normalBias = .035; }
     this.scene.fog = new THREE.FogExp2(0xffffff, .0004);
-    await step(this._terrain); await step(this._road); await step(this._rails); await step(this._trees); await step(this._grass); await step(this._sea); await step(this._props);
-    await this.setTime(time);
   }
 
   async setTime(name) {
@@ -48,9 +54,9 @@ export class World {
           }` });
       this.sky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), this.skyMat); this.sky.frustumCulled = false; this.sky.renderOrder = 10; this.scene.add(this.sky);
     }
-    sky.minFilter = THREE.LinearFilter; sky.generateMipmaps = false; const u = this.skyMat.uniforms; u.m.value = sky; u.k.value = t.sky; u.rot.value = SUN_AZ; u.fogC.value.copy(this.scene.fog.color); u.sun.value.copy(this.sunDir); u.sunC.value.set(t.sun);
+    sky.minFilter = THREE.LinearFilter; sky.generateMipmaps = false; const u = this.skyMat.uniforms; u.m.value = sky; u.k.value = t.sky; u.rot.value = SUN_AZ; u.fogC.value.copy(this.scene.fog.color); u.sun.value.copy(this.sunDir); u.sunC.value.set(t.sun).multiplyScalar(t.night ? .05 : 1);
     if (this.sea) this.sea.material.color.set(t.sea);
-    this.r.toneMappingExposure = t.exposure;
+    this.night.value = t.night ? 1 : 0; this.onTime?.(t);
   }
 
   _terrain() {
@@ -172,6 +178,10 @@ export class World {
       const K = kinds[k], sc = .75 + rnd() * .55; all.push({ x, z, y: y - .15, k, s: K[1] * sc, sh: .72 + rnd() * .36, fl: rnd() < .5 ? -1 : 1 });
       if (dist < 70) { const key = Math.floor(x / 12) * 4096 + Math.floor(z / 12); (this.treeGrid.get(key) || this.treeGrid.set(key, []).get(key)).push([x, z, K[2] * sc]); }
     }
+    this._billboards(all);
+  }
+  // camera-facing trees; each entry: x y z, k atlas tile, s size, sh shade, fl flip
+  _billboards(all) {
     const quad = new THREE.PlaneGeometry(1, 1); quad.translate(0, .5, 0);
     const vs = `attribute vec4 inst;attribute vec3 inf;varying vec2 vUv2;varying float shd;varying float vH;
       vec3 bill(vec3 p,vec3 c,float s,vec3 rt){return c+rt*p.x*s*inf.z+vec3(0.,p.y*s,0.);}

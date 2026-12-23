@@ -2,10 +2,10 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>רוכבים – מרוץ אופנועים עם חברים</title>
+<title>רוכבים – אופנועים, עיר ופעלולים עם חברים</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b0d11"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="מרוץ אופנועים תלת־ממדי בדפדפן, עם חדרים לחברים.">
+<meta name="description" content="עיר פתוחה, פעלולים, משטרה, מוסך ומרוצים. משחק אופנועים תלת־ממדי בדפדפן, עם חדרים לחברים.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,33 +16,49 @@
   <canvas id="map" width="220" height="220"></canvas>
   <div class="corner" id="corner"><svg viewBox="0 0 48 48" width="44" height="44"><path id="cPath" d="M16 42V24a10 10 0 0 1 10-10h10M28 5l10 9-10 9" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><b id="cSpd" dir="ltr"></b></div>
   <ol id="board"></ol>
+  <div class="cash" dir="ltr">₪<b id="cashH">0</b></div><div class="stars" id="stars" dir="ltr" aria-label="רמת מרדף"></div>
+  <div class="trk" id="trk"><b id="trkN"></b><span id="trkV"></span><small id="trkP" dir="ltr"></small></div><div class="pop" id="pop" role="status"></div>
   <div class="gauge"><canvas id="rpm" width="420" height="300"></canvas><div class="spd"><b id="spd">0</b><small>קמ״ש</small></div><div class="gear" id="gear">N</div></div>
   <div id="msg" role="status"></div><div id="count"></div>
   <div class="steer" id="steer"><div class="track"><i id="knob"></i></div></div>
+  <button class="pad left" id="left" aria-label="שמאלה"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button class="pad right" id="right" aria-label="ימינה"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
+  <button class="rnd whe" id="whe" aria-label="ווילי">ווילי</button><button class="rnd stp" id="stp" aria-label="סטופי">סטופי</button><button class="rnd slo" id="slo" aria-label="האטת זמן"><i id="sloI"></i><span>האטה</span></button>
+  <button class="pedal rear" id="rear" aria-label="בלם אחורי לדריפט"><span>דריפט</span></button>
   <button class="pedal brk" id="brk" aria-label="בלם"><span>בלם</span></button>
   <button class="pedal gas" id="gas" aria-label="גז"><span>גז</span></button>
   <div class="tools"><button id="bPause" aria-label="תפריט"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button><button id="bCam" aria-label="החלפת מצלמה"><svg viewBox="0 0 24 24"><path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></button><button id="bReset" aria-label="חזרה לכביש"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.3-5.2M5 4v4h4"/></svg></button></div>
 </section>
 
 <main id="menu">
-  <div class="panel" id="pLoad"><h1>רוכבים</h1><div class="bar"><i id="barI"></i></div><p id="loadT">טוען את האי…</p></div>
+  <div class="panel" id="pLoad"><h1>רוכבים</h1><div class="bar"><i id="barI"></i></div><p id="loadT">טוען את העיר…</p></div>
 
   <div class="panel" id="pHome" hidden>
-    <h1>רוכבים</h1>
+    <div class="top"><h1>רוכבים</h1><span class="money" dir="ltr">₪<b id="cashM">0</b></span></div>
     <label class="f">השם שלך<input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="איך לקרוא לך?"></label>
-    <div class="f">צבע האופנוע<div id="cols" role="radiogroup" aria-label="צבע האופנוע"></div></div>
-    <button class="btn main" id="bCreate">פתיחת חדר לחברים</button>
+    <button class="btn main" id="bFree">רכיבה בעיר</button>
+    <div class="row"><button class="btn" id="bGarage">המוסך</button><button class="btn" id="bSolo">מרוץ באי</button></div>
+    <button class="btn" id="bCreate">פתיחת חדר לחברים</button>
     <div class="row"><input id="code" maxlength="6" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="קוד חדר" aria-label="קוד חדר"><button class="btn" id="bJoin">הצטרפות</button></div>
-    <div class="row"><button class="btn" id="bSolo">מרוץ נגד המחשב</button><button class="btn" id="bFree">רכיבה חופשית</button></div>
-    <button class="link" id="bSet">הגדרות</button>
+    <div class="row links"><button class="link" id="bIsland">רכיבה חופשית באי</button><button class="link" id="bSet">הגדרות</button></div>
+  </div>
+
+  <div class="panel" id="pGarage" hidden>
+    <div class="top"><div><h2 id="gName" dir="ltr"></h2><small id="gType"></small></div><span class="money" dir="ltr">₪<b id="cashG">0</b></span></div>
+    <div class="row nav"><button class="btn" id="gPrev">הקודם</button><button class="btn" id="gNext">הבא</button></div>
+    <ul id="gStats"></ul>
+    <button class="btn main" id="bBuy"></button>
+    <div class="f">צבע<div class="sw" id="cols" role="radiogroup" aria-label="צבע"></div></div>
+    <div class="f">חישוקים<div class="sw" id="rims" role="radiogroup" aria-label="צבע חישוקים"></div></div>
+    <div class="f">שיפורים<div id="gUpg"></div></div>
+    <button class="btn quiet" id="bGBack">יציאה מהמוסך</button>
   </div>
 
   <div class="panel" id="pRoom" hidden>
     <div class="codebox"><small>קוד החדר</small><b id="rCode" dir="ltr"></b><button class="btn" id="bShare">שליחת הזמנה</button></div>
     <ul id="players"></ul><p id="net" class="hint"></p>
-    <div id="hostOpt"><div class="seg" id="segLaps" role="radiogroup" aria-label="מספר הקפות"></div><div class="seg" id="segTime" role="radiogroup" aria-label="שעת היום"></div></div>
+    <div id="hostOpt"><div class="seg" id="segMap" role="radiogroup" aria-label="מפה"></div><div class="seg" id="segLaps" role="radiogroup" aria-label="מספר הקפות"></div><div class="seg" id="segTime" role="radiogroup" aria-label="שעת היום"></div></div>
     <button class="btn main" id="bStart">התחלת מרוץ</button>
-    <div class="row"><button class="btn" id="bRide">רכיבה חופשית יחד</button><button class="btn quiet" id="bLeave">יציאה מהחדר</button></div>
+    <div class="row"><button class="btn" id="bRide">רכיבה חופשית יחד</button><button class="btn" id="bGar2">המוסך</button><button class="btn quiet" id="bLeave">יציאה מהחדר</button></div>
   </div>
 
   <div class="panel" id="pPause" hidden>
@@ -51,7 +67,7 @@
 
   <div class="panel" id="pSet" hidden>
     <h2>הגדרות</h2>
-    <div class="f">היגוי<div class="seg" id="segSteer"></div></div><div class="f">עזרת היגוי<div class="seg" id="segAssist"></div></div><div class="f">גז<div class="seg" id="segGas"></div></div>
+    <div class="f">היגוי<div class="seg" id="segSteer"></div></div><div class="f">עזרת היגוי<div class="seg" id="segAssist"></div></div><div class="f">עזרה בווילי ובקפיצות<div class="seg" id="segAid"></div></div><div class="f">משטרה<div class="seg" id="segCops"></div></div><div class="f">גז<div class="seg" id="segGas"></div></div>
     <div class="f">איכות גרפיקה<div class="seg" id="segQ"></div></div><div class="f">שעת היום<div class="seg" id="segT2"></div></div><div class="f">צליל<div class="seg" id="segSnd"></div></div>
     <button class="btn main" id="bBack">סגירה</button>
   </div>
