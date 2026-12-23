@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>רוכבים – מרוץ אופנועים עם חברים</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d11"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="מרוץ אופנועים תלת־ממדי בדפדפן, עם חדרים לחברים.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas><div id="fade"></div>
+
+<section id="hud" hidden>
+  <div class="tl"><div class="pos" id="pos" hidden><b id="posN">1</b><span id="posOf">/5</span></div><div class="lap"><span id="lapT"></span><b id="time" dir="ltr">0:00.0</b><small id="best"></small></div></div>
+  <canvas id="map" width="220" height="220"></canvas>
+  <div class="corner" id="corner"><svg viewBox="0 0 48 48" width="44" height="44"><path id="cPath" d="M16 42V24a10 10 0 0 1 10-10h10M28 5l10 9-10 9" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><b id="cSpd" dir="ltr"></b></div>
+  <ol id="board"></ol>
+  <div class="gauge"><canvas id="rpm" width="420" height="300"></canvas><div class="spd"><b id="spd">0</b><small>קמ״ש</small></div><div class="gear" id="gear">N</div></div>
+  <div id="msg" role="status"></div><div id="count"></div>
+  <div class="steer" id="steer"><div class="track"><i id="knob"></i></div></div>
+  <button class="pedal brk" id="brk" aria-label="בלם"><span>בלם</span></button>
+  <button class="pedal gas" id="gas" aria-label="גז"><span>גז</span></button>
+  <div class="tools"><button id="bPause" aria-label="תפריט"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button><button id="bCam" aria-label="החלפת מצלמה"><svg viewBox="0 0 24 24"><path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></button><button id="bReset" aria-label="חזרה לכביש"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.3-5.2M5 4v4h4"/></svg></button></div>
+</section>
+
+<main id="menu">
+  <div class="panel" id="pLoad"><h1>רוכבים</h1><div class="bar"><i id="barI"></i></div><p id="loadT">טוען את האי…</p></div>
+
+  <div class="panel" id="pHome" hidden>
+    <h1>רוכבים</h1>
+    <label class="f">השם שלך<input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="איך לקרוא לך?"></label>
+    <div class="f">צבע האופנוע<div id="cols" role="radiogroup" aria-label="צבע האופנוע"></div></div>
+    <button class="btn main" id="bCreate">פתיחת חדר לחברים</button>
+    <div class="row"><input id="code" maxlength="6" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="קוד חדר" aria-label="קוד חדר"><button class="btn" id="bJoin">הצטרפות</button></div>
+    <div class="row"><button class="btn" id="bSolo">מרוץ נגד המחשב</button><button class="btn" id="bFree">רכיבה חופשית</button></div>
+    <button class="link" id="bSet">הגדרות</button>
+  </div>
+
+  <div class="panel" id="pRoom" hidden>
+    <div class="codebox"><small>קוד החדר</small><b id="rCode" dir="ltr"></b><button class="btn" id="bShare">שליחת הזמנה</button></div>
+    <ul id="players"></ul><p id="net" class="hint"></p>
+    <div id="hostOpt"><div class="seg" id="segLaps" role="radiogroup" aria-label="מספר הקפות"></div><div class="seg" id="segTime" role="radiogroup" aria-label="שעת היום"></div></div>
+    <button class="btn main" id="bStart">התחלת מרוץ</button>
+    <div class="row"><button class="btn" id="bRide">רכיבה חופשית יחד</button><button class="btn quiet" id="bLeave">יציאה מהחדר</button></div>
+  </div>
+
+  <div class="panel" id="pPause" hidden>
+    <h2 id="pauseT">הפסקה</h2><button class="btn main" id="bResume">המשך</button><button class="btn" id="bAgain">מרוץ חדש</button><button class="btn" id="bSet2">הגדרות</button><button class="btn quiet" id="bQuit">לתפריט הראשי</button>
+  </div>
+
+  <div class="panel" id="pSet" hidden>
+    <h2>הגדרות</h2>
+    <div class="f">היגוי<div class="seg" id="segSteer"></div></div><div class="f">עזרת היגוי<div class="seg" id="segAssist"></div></div><div class="f">גז<div class="seg" id="segGas"></div></div>
+    <div class="f">איכות גרפיקה<div class="seg" id="segQ"></div></div><div class="f">שעת היום<div class="seg" id="segT2"></div></div><div class="f">צליל<div class="seg" id="segSnd"></div></div>
+    <button class="btn main" id="bBack">סגירה</button>
+  </div>
+
+  <div class="panel" id="pEnd" hidden><h2 id="endT">תוצאות</h2><ol id="res"></ol><button class="btn main" id="bEndAgain">מרוץ נוסף</button><button class="btn quiet" id="bEndQuit">חזרה</button></div>
+</main>
+<div id="rot"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M8 3.5a9 9 0 0 1 8 0M16 20.5a9 9 0 0 1-8 0"/></svg><p>עדיף לשחק כשהטלפון שוכב</p><button class="btn" id="bRot">להמשיך ככה</button></div>
+<div id="toast" role="status"></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
