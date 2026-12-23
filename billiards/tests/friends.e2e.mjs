@@ -1,8 +1,10 @@
 // Three "phones" in one room, through a local PeerJS server. Needs: npm i peer playwright (any folder on NODE_PATH).
-//   python3 -m http.server 8123 &  a local PeerServer on 9000 &  node tests/friends.e2e.mjs [--claude]
+//   python3 -m http.server 8123 &  a local PeerServer on 9000 &  node tests/friends.e2e.mjs [--crash]
+//   --relay   no straight connection at all, only relays: two local MQTT brokers over web sockets, on 9101 and 9102 (npm i aedes ws)
+//   --claude  inside a Claude artifact, with a stand-in for its room
 import { createRequire } from 'node:module'; import assert from 'node:assert/strict';
 const { chromium } = createRequire(process.env.PW || import.meta.url)('playwright');
-const CLAUDE = process.argv.includes('--claude'), URL0 = 'http://localhost:8123/index.html' + (CLAUDE ? '' : '?peer=localhost:9000');
+const CLAUDE = process.argv.includes('--claude'), RELAY = process.argv.includes('--relay'), URL0 = 'http://localhost:8123/index.html' + (CLAUDE ? '' : RELAY ? '?peer=off&relay=ws://localhost:9101,ws://localhost:9102' : '?peer=localhost:9000');
 // A stand-in for Claude's room capability, over BroadcastChannel.
 const MOCK = `(() => {
   const mk = name => { const ch = new BroadcastChannel('r-' + name), peer = Math.random().toString(36).slice(2), all = new Map(); let mine = {}, subs = [], snap = [];
@@ -29,7 +31,10 @@ try {
   const friends = async p => { await p.click('#goFriends'); if (CLAUDE) await p.click('#inside'); };
   const A = await phone('A'); await friends(A); await A.fill('#name', 'דנה'); await A.click('#mk'); await A.waitForSelector('#sLobby:not([hidden])', { timeout: 20000 });
   const code = (await A.textContent('#roomCode')).trim(); assert.match(code, /^[A-Z0-9]{5}$/);
-  const B = await phone('B', CLAUDE ? '' : '#' + code); if (CLAUDE) { await friends(B); await B.fill('#code', code.toLowerCase()); } await B.fill('#name', 'יואב'); await B.click('#jn');
+  const B = await phone('B', CLAUDE ? '' : '#' + code); if (CLAUDE) { await friends(B); await B.fill('#code', code.toLowerCase()); } await B.fill('#name', 'יואב');
+  if (!CLAUDE) { // the owner is in another app sending the invitation, so the page sleeps; the friend must wait, not fail
+    A.evaluate('{ const t = Date.now(); while (Date.now() - t < 17000); }'); await B.click('#jn'); await B.waitForFunction('document.getElementById("netMsg").textContent.includes("ממשיכים לנסות")', null, { timeout: 15000 }); console.log('ok - waits for a sleeping owner:', (await B.textContent('#netMsg')).slice(0, 60)); await B.waitForSelector('#sLobby:not([hidden])', { timeout: 40000 });
+  } else await B.click('#jn');
   await A.waitForFunction('document.querySelectorAll("#people li").length === 2 && !document.getElementById("startBtn").disabled'); await A.waitForFunction('document.getElementById("people").textContent.includes("יואב")');
   await A.click('#startBtn'); let [a, c] = await settled([A, B], 0); assert.deepEqual(a.b, c.b); assert.notEqual(a.kind, c.kind); console.log('ok - two phones, one table');
 
@@ -45,6 +50,10 @@ try {
 
   if (!CLAUDE) { // B's connection drops and comes back
     await B.evaluate('__pool.net.conn.close()'); await until(async () => B.evaluate('!!__pool.net.conn?.open'), 'reconnect', 15000); await new Promise(r => setTimeout(r, 500)); assert.deepEqual((await st(B)).b, (await st(A)).b); console.log('ok - reconnects to the same game');
+  }
+  if (process.argv.includes('--crash')) { // the owner's phone threw the page away and loads it again
+    await A.reload(); await A.waitForFunction('!document.body.classList.contains("loading")', null, { timeout: 90000 }); await A.evaluate('__pool.view.r.render = () => {}'); await until(async () => B.evaluate('!!__pool.net.conn?.open'), 'B returns', 30000); await until(async () => C.evaluate('!!__pool.net.conn?.open'), 'C returns', 30000);
+    const [x, y, z] = await settled([A, B, C], 1); assert.deepEqual(x.b, y.b); assert.deepEqual(x.g, y.g); assert.deepEqual(x.b, z.b); assert.equal(x.kind, a.kind); console.log('ok - the owner reloads, everyone is back in the same game');
   }
   let n = 1, s = await st(A);
   while (s.winner === null && n < 60) { const all = [A, B], who = (await st(A)).kind === 'me' ? A : B; await best(who); n++; const [x, y, z] = await settled([A, B, C], n); assert.deepEqual(x.b, y.b); assert.deepEqual(x.g, y.g); assert.deepEqual(x.b, z.b); s = x; }

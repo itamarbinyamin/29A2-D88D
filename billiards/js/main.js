@@ -23,7 +23,8 @@ function show(id) {
   if (id === 'sPause') $('sndBtn').textContent = snd.sound.on ? 'צלילים: פועל' : 'צלילים: כבוי';
 }
 let toastTimer; function toast(text, bad = false, ms = 2300) { const t = $('toast'); t.textContent = text; t.className = bad ? 'on bad' : 'on'; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', ms); }
-const isMine = () => S.phase === 'aim' && S.seats[S.game?.turn]?.kind === 'me';
+const linked = () => S.mode !== 'net' || !!net?.ready;                                       // no shots while the line is down
+const isMine = () => S.phase === 'aim' && S.seats[S.game?.turn]?.kind === 'me' && linked();
 const myName = () => ($('name').value.trim() || store.get('pool-name') || 'שחקן').slice(0, 14);
 
 function hud() {
@@ -68,6 +69,7 @@ function beginTurn(first = false) {
     hint(g.hand ? 'אפשר לגרור את הכדור הלבן למקום אחר' : seen < 2 ? 'גוררים על המסך כדי לכוון' : '');
   } else hint('');
   if (!first && (S.mode === 'local' || seat.kind !== 'me') && !$('toast').classList.contains('on')) toast(`התור של ${seat.name}`, false, 1300);
+  if (S.mode === 'net') remember();
   const q = S.inbox.shift(); if (q) receiveShot(q);
 }
 
@@ -107,7 +109,7 @@ function endShot() {
 }
 
 function over() {
-  S.phase = 'over'; const w = S.seats[S.game.winner], mine = w.kind === 'me' && S.mode !== 'local'; hud(); view.setGuide(null); view.setCue(null); view.mode = 'menu'; hint('');
+  S.phase = 'over'; setTimeout(remember); const w = S.seats[S.game.winner], mine = w.kind === 'me' && S.mode !== 'local'; hud(); view.setGuide(null); view.setCue(null); view.mode = 'menu'; hint('');
   const iPlay = S.seats.some(s => s.kind === 'me'); snd.ding(mine || !iPlay || S.mode === 'local'); room.live = false;
   $('overT').textContent = mine ? 'ניצחון!' : S.mode === 'local' || !iPlay ? `${w.name} בראש` : 'הפעם לא';
   const loser = S.seats[1 - S.game.winner], left = S.game.groups[1 - S.game.winner] ? remaining(table.balls, S.game.groups[1 - S.game.winner]) : 7;
@@ -116,7 +118,7 @@ function over() {
 }
 
 function toMenu() {
-  if (net) { net.close(); net = null; } roster = []; room = { live: false, seats: [] };
+  if (net) { net.close(); net = null; tab.set('pool-room', null); } roster = []; room = { live: false, seats: [] };
   Object.assign(S, { mode: 'menu', phase: 'menu', game: null, thinking: null }); view.mode = 'menu'; view.setGuide(null); view.setCue(null); hud(); hint('');
   rack(table, 7); view.setBalls(table.balls); show('sHome'); if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 }
@@ -165,7 +167,7 @@ function aimFrame(dt, now) {
   if (S.mode === 'net' && S.deadline) {
     const left = (S.deadline - now) / 1000, bar = $('p' + S.game.turn).querySelector('.time'); bar.style.transform = `scaleX(${Math.max(0, left / TURN_SECONDS)})`; bar.classList.toggle('low', left < 12);
     if (kind === 'me' && left < 10 && Math.ceil(left) !== S.warned) { S.warned = Math.ceil(left); snd.tick(); }
-    if (left < 0 && kind === 'me') { net.send({ t: 'pass', n: S.n }); pass(); } else if (left < -12 && net?.host) { net.send({ t: 'pass', n: S.n }); pass(); }
+    if (!linked()) S.deadline = Math.max(S.deadline, now + 20000); else if (left < 0 && kind === 'me') { net.send({ t: 'pass', n: S.n }); pass(); } else if (left < -12 && net?.host) { net.send({ t: 'pass', n: S.n }); pass(); }
   }
 }
 function pass() { S.game = { ...S.game, turn: 1 - S.game.turn, hand: S.game.broke ? 'any' : 'kitchen', n: S.game.n + 1, streak: 0 }; S.n++; toast(FOULS.time, true); beginTurn(); }
@@ -266,32 +268,51 @@ async function makeNet() {
   if (PeerNet.available()) return new PeerNet(me);
   throw new Error('browser');
 }
-const netError = e => ({ 'peer-unavailable': 'לא מצאנו חדר עם הקוד הזה. כדאי לבדוק את הקוד, ושהחדר עדיין פתוח אצל החבר.', claude: 'החדר כאן פתוח רק למי שהוזמן לעמוד אישית. באתר של המשחק כל אחד יכול להיכנס.', browser: 'הדפדפן הזה לא תומך במשחק ברשת.' }[e.message] || 'אין חיבור כרגע. כדאי לבדוק את האינטרנט ולנסות שוב.');
+const NET = {
+  looking: 'מתחברים לחדר',
+  silent: 'מחכים שהחדר יענה. צריך שהמשחק יהיה פתוח על המסך אצל מי ששלח את ההזמנה. ממשיכים לנסות.',
+  missing: 'כרגע אין חדר פתוח עם הקוד הזה. כדאי לבדוק את הקוד, ושהמשחק פתוח על המסך אצל מי ששלח את ההזמנה. ממשיכים לנסות.',
+  server: 'עוד לא הגענו לשרת המשחק. אם זה נמשך, כדאי לעבור בין Wi-Fi לסלולר או לפתוח בדפדפן אחר. ממשיכים לנסות.',
+  offline: 'הטלפון לא מחובר עכשיו לאינטרנט. ממשיכים לנסות.',
+};
+const netError = e => ({ 'peer-unavailable': 'החדר לא ענה. כדאי לבדוק את הקוד, ושהמשחק פתוח על המסך אצל מי ששלח את ההזמנה, ולנסות שוב.', server: 'לא הצלחנו להגיע לשרת המשחק. אפשר לעבור בין Wi-Fi לסלולר, או לפתוח בדפדפן אחר, ולנסות שוב.', claude: 'החדר כאן פתוח רק למי שהוזמן לעמוד אישית. באתר של המשחק כל אחד יכול להיכנס.', browser: 'הדפדפן הזה לא תומך במשחק ברשת. כדאי לפתוח את הקישור ב-Chrome או ב-Safari.' }[e.message] || `החיבור לא הצליח (${e.message}). כדאי לנסות שוב.`);
 const failed = e => { $('netMsg').textContent = netError(e); if (e.message === 'claude') { $('web').hidden = false; $('roomForm').hidden = true; } };
 function wire() {
-  net.on.msg = receive; net.on.up = () => { net.send({ t: 'name', name: myName() }); };
+  net.on.msg = receive;
+  net.on.seek = k => { if (S.mode !== 'net') $('netMsg').textContent = NET[navigator.onLine === false ? 'offline' : k]; };
+  net.on.up = () => {
+    net.send({ t: 'name', name: myName() }); if (S.mode !== 'net') return; toast('מחוברים שוב', false, 1500); if (S.deadline) S.deadline = Math.max(S.deadline, performance.now() + 20000);
+    if ((S.phase === 'aim' || S.phase === 'over') && room.seats.includes(me)) net.send({ t: 'end', n: S.n, st: table.save(), g: S.game });   // in case the last word was lost with the line
+  };
   net.on.peers = ids => {
     const known = new Map(roster.map(p => [p.id, p])); roster = ids.map(id => known.get(id) || { id, name: id === me ? myName() : '' }); // the order of arrival is the queue
     roster.sort((a, b) => (known.has(b.id) - known.has(a.id)) || 0); if (known.size) roster.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99)); order = roster.map(p => p.id); hostSync(); checkSeats();
   };
-  net.on.down = why => { if (why === 'retry') { toast('החיבור נקטע, מתחברים מחדש', true, 4000); return; } toMenu(); $('netMsg').textContent = 'החיבור לחדר נסגר.'; show('sFriends'); };
+  net.on.down = why => { if (why === 'retry') { if (S.mode === 'net') toast('החיבור נקטע, מתחברים מחדש', true, 4600); else $('lobbyMsg').textContent = 'החיבור נקטע, מתחברים מחדש.'; return; } toMenu(); $('netMsg').textContent = 'החיבור לחדר נסגר.'; show('sFriends'); };
 }
 let order = [], absent = {};
-async function host() {
-  store.set('pool-name', $('name').value.trim()); $('netMsg').textContent = 'פותחים חדר'; $('mk').disabled = true;
-  try { net = await makeNet(); wire(); await net.create(); roster = [{ id: me, name: myName() }]; order = [me]; lobby(); if (!window.claude) history.replaceState(null, '', '#' + net.code); }
-  catch (e) { net?.close(); net = null; failed(e); } $('mk').disabled = false;
+const tab = { get: k => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { if (v) sessionStorage.setItem(k, JSON.stringify(v)); else sessionStorage.removeItem(k); } catch { /* private mode */ } } };
+async function host(back) {
+  const old = back?.code ? back : null; let mine; if (!old) store.set('pool-name', $('name').value.trim()); $('netMsg').textContent = old ? 'פותחים שוב את החדר' : 'פותחים חדר'; $('mk').disabled = true;
+  try {
+    mine = net = await makeNet(); wire(); await net.create(old?.code); if (net !== mine) return; roster = [{ id: me, name: myName() }]; order = [me];
+    if (!window.claude) { history.replaceState(null, '', '#' + net.code); tab.set('pool-room', { code: net.code }); }
+    const l = old?.live; if (l && gOk(l.g) && stOk(l.st) && Array.isArray(l.seats)) { room = { live: true, seats: l.seats, host: me }; order = l.order; roster = [{ id: me, name: myName() }]; Object.assign(S, { mode: 'net', seats: seatList(l.seats).map((x, i) => ({ ...x, name: l.names[i] })), game: l.g, n: l.n, inbox: [], late: null }); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); wake(); checkSeats(); }
+    else lobby();
+  } catch (e) { if (net !== mine) return; net?.close(); net = null; failed(e); } $('mk').disabled = false;
 }
+function remember() { if (net?.host && !window.claude) tab.set('pool-room', { code: net.code, live: room.live && S.game?.winner == null ? { seats: room.seats, names: S.seats.map(s => s.name), order, n: S.n, g: S.game, st: table.save() } : null }); }
 async function join(code) {
   code = cleanCode(code); if (code.length !== 5) { $('netMsg').textContent = 'בקוד יש 5 תווים.'; return; }
-  store.set('pool-name', $('name').value.trim()); $('netMsg').textContent = 'מתחברים'; $('jn').disabled = true;
-  try { net = await makeNet(); wire(); await net.join(code); net.send({ t: 'name', name: myName() }); lobby(); } catch (e) { net?.close(); net = null; failed(e); } $('jn').disabled = false;
+  store.set('pool-name', $('name').value.trim()); $('netMsg').textContent = NET.looking; $('jn').disabled = $('mk').disabled = true; let mine;
+  try { mine = net = await makeNet(); wire(); await net.join(code); if (net !== mine) return; net.send({ t: 'name', name: myName() }); lobby(); } catch (e) { if (net === mine) { net?.close(); net = null; failed(e); } } $('jn').disabled = $('mk').disabled = false;
 }
+$('sFriends').querySelector('.back').addEventListener('click', () => { $('sFriends').classList.remove('invited'); if (net) { net.close(); net = null; } $('jn').disabled = $('mk').disabled = false; });   // stops looking
 function lobby() {
   if (!net) return; $('roomCode').textContent = net.code; $('shareRow').hidden = !!window.claude; $('startBtn').hidden = !net.host; $('startBtn').disabled = roster.length < 2;
   $('people').replaceChildren(...roster.map((p, i) => { const li = document.createElement('li'), s = document.createElement('small'); li.textContent = (p.name || 'מצטרף/ת') + (p.id === me ? ' (כאן)' : ''); s.textContent = i < 2 ? 'במשחק הראשון' : 'אחרי זה'; li.append(s); return li; }));
-  $('lobbyMsg').textContent = net.host ? (roster.length < 2 ? (window.claude ? 'מזמינים חבר לעמוד לפי המייל שלו (לא בקישור ציבורי), והוא נכנס עם הקוד.' : 'שולחים את ההזמנה, והחבר נכנס בלחיצה על הקישור.') : 'כולם כאן? אפשר להתחיל.') : 'מחכים שהמשחק יתחיל אצל מי שפתח את החדר.';
-  if (S.mode === 'menu') show('sLobby');
+  $('lobbyMsg').textContent = net.host ? (roster.length < 2 ? (window.claude ? 'מזמינים חבר לעמוד לפי המייל שלו (לא בקישור ציבורי), והוא נכנס עם הקוד.' : 'שולחים את ההזמנה, חוזרים לכאן ומשאירים את המסך הזה פתוח עד שהחבר נכנס.') : 'כולם כאן? אפשר להתחיל.') : 'מחכים שהמשחק יתחיל אצל מי שפתח את החדר.';
+  if (S.mode === 'menu') { show('sLobby'); wake(); }
 }
 function hostSync() { if (!net?.host) return; net.send({ t: 'room', list: roster.map(p => [p.id, p.name]), host: me, live: room.live, seats: room.seats, n: S.n, st: room.live ? { b: S.phase === 'run' ? S.saved : table.save(), g: S.game } : null }); lobby(); }
 function nextMatch() {
@@ -308,7 +329,7 @@ function checkSeats() {
   room.seats.forEach((id, i) => {
     const here = roster.some(p => p.id === id); if (here) { if (absent[id]) { clearTimeout(absent[id]); absent[id] = 0; } return; } if (absent[id]) return;
     toast(`החיבור עם ${S.seats[i].name} נקטע, מחכים קצת`, true, 5000); if (S.deadline) S.deadline += 20000;
-    absent[id] = setTimeout(() => { if (net && room.live && !roster.some(p => p.id === id)) { net.send({ t: 'forfeit', seat: i }); forfeit(i); } }, 25000);
+    absent[id] = setTimeout(() => { if (net && room.live && !roster.some(p => p.id === id)) { net.send({ t: 'forfeit', seat: i }); forfeit(i); } }, 45000);
   });
 }
 function forfeit(i) { S.game = { ...S.game, winner: 1 - i }; S.forfeit = true; over(); }
@@ -340,10 +361,10 @@ function receive(m, from) {
   }
 }
 function receiveShot(m) { S.n = m.n; S.game = m.g; table.load(m.st); view.setBalls(table.balls); S.target = null; hud(); shoot(m); }
-function sendAim(force) { const now = performance.now(); if (!net || (!force && now - aimSent < 80)) { clearTimeout(S.aimTimer); S.aimTimer = setTimeout(() => isMine() && sendAim(true), 90); return; } aimSent = now; const a = S.aim, c = table.balls[0]; net.send({ t: 'aim', dx: a.dx, dy: a.dy, p: a.power, s: a.side, v: a.vert, x: c.x, y: c.y }); }
+function sendAim(force) { const now = performance.now(); if (!net || (!force && now - aimSent < (net.relayed ? 170 : 80))) { clearTimeout(S.aimTimer); S.aimTimer = setTimeout(() => isMine() && sendAim(true), net?.relayed ? 180 : 90); return; } aimSent = now; const a = S.aim, c = table.balls[0]; net.send({ t: 'aim', dx: a.dx, dy: a.dy, p: a.power, s: a.side, v: a.vert, x: c.x, y: c.y }); }
 function say(from, k) { const i = room.seats.indexOf(from), text = SAYS[k]; if (!text) return; if (i < 0) { toast(`${roster.find(p => p.id === from)?.name || ''}: ${text}`); return; } const q = $('p' + i).querySelector('.say'); q.textContent = text; q.hidden = false; clearTimeout(q.t); q.t = setTimeout(() => q.hidden = true, 2600); }
 
-$('mk').onclick = host; $('joinForm').onsubmit = e => { e.preventDefault(); join($('code').value); }; $('startBtn').onclick = nextMatch; $('leaveLobby').onclick = toMenu;
+$('mk').onclick = () => host(); $('joinForm').onsubmit = e => { e.preventDefault(); join($('code').value); }; $('startBtn').onclick = nextMatch; $('leaveLobby').onclick = toMenu;
 const invite = () => ({ url: location.href.split('#')[0] + '#' + net.code, text: `בוא/י לשחק איתי ביליארד. הקוד: ${net.code}` });
 const copy = async () => { const v = invite(); try { await navigator.clipboard.writeText(`${v.text}\n${v.url}`); toastLobby('ההזמנה הועתקה.'); } catch { toastLobby(v.url); } };
 const toastLobby = t => $('lobbyMsg').textContent = t;
@@ -353,9 +374,9 @@ $('says').firstElementChild.append(...SAYS.map((t, k) => { const b = document.cr
 
 // ---- start-up ---------------------------------------------------------------------------------------
 
-let lock; async function wake() { if (window.claude) return; try { lock ||= await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null); } catch { /* not allowed */ } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { prev = performance.now(); view.dirty = view.shadowDirty = true; if (S.mode !== 'menu') wake(); } });
-addEventListener('pagehide', e => { if (!e.persisted) net?.close(); }); addEventListener('resize', () => view.resize()); addEventListener('contextmenu', e => e.preventDefault());
+let lock, hidAt = 0; async function wake() { if (window.claude) return; try { lock ||= await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null); } catch { /* not allowed */ } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { hidAt = Date.now(); return; } prev = performance.now(); view.dirty = view.shadowDirty = true; if (S.deadline) S.deadline = Math.max(S.deadline, prev + 15000); if (S.mode !== 'menu' || net) wake(); net?.wake?.(Date.now() - hidAt); });
+addEventListener('pagehide', e => { if (!e.persisted) net?.close(true); }); addEventListener('resize', () => view.resize()); addEventListener('contextmenu', e => e.preventDefault());
 snd.sound.on = !store.get('pool-mute');
 for (const k of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(k, () => snd.unlock(), { passive: true, capture: true }); // phones only start sound from a finished touch
 S.saved = null; // the host hands newcomers the table as it was before the running shot
@@ -376,7 +397,9 @@ function resume(d) {
   try {
     await Promise.all([document.fonts.load('700 40px Rubik', '123'), view.load(p => $('barFill').style.width = p * 100 + '%')]);
     rack(table, 7); view.scrambleBalls(7); view.setBalls(table.balls); view.snap = true; document.body.classList.remove('loading'); show('sHome');
-    const code = cleanCode(location.hash.slice(1)); if (code.length === 5) { $('code').value = code; $('name').value = store.get('pool-name') || ''; $('netMsg').textContent = 'קיבלת הזמנה. נשאר לבחור שם ולהיכנס.'; show('sFriends'); }
+    const code = cleanCode(location.hash.slice(1)); const old = tab.get('pool-room');
+    if (code.length === 5 && old?.code === code) { $('name').value = store.get('pool-name') || ''; show('sFriends'); host(old); }   // the phone reloaded the page while it was away
+    else if (code.length === 5) { $('code').value = code; $('name').value = store.get('pool-name') || ''; $('sFriends').classList.add('invited'); $('netMsg').textContent = 'קיבלת הזמנה. כותבים שם ולוחצים על כניסה.'; show('sFriends'); }
     if (hot) resume(await Promise.race([new Promise(ok => hot.ready ? hot.ready(ok) : ok(hot.data)), new Promise(ok => setTimeout(ok, 2000))]));
     prev = performance.now(); requestAnimationFrame(loop);
   } catch (e) { console.error(e); $('loadText').textContent = 'הטעינה נכשלה. כדאי לרענן את העמוד, או לנסות בדפדפן אחר.'; }
