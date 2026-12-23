@@ -12,7 +12,6 @@
 <canvas id="c"></canvas>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <linearGradient id="chr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#b9bec3"/><stop offset=".52" stop-color="#8f959b"/><stop offset="1" stop-color="#eceff1"/></linearGradient>
-  <g id="iBike" stroke-linecap="round" stroke-linejoin="round"><g fill="none" stroke="currentColor"><circle cx="13" cy="38" r="7.4" stroke-width="4.4"/><circle cx="47" cy="38" r="7.4" stroke-width="4.4"/><path d="M13 38l10-9M47 38l-6-17" stroke-width="3.6"/></g><path d="M9 21l13 1 6-3 9-3 6 3 4 6-5 2-3 8-5 4H25l-5-9-8-5z" fill="currentColor"/><path d="M24 20l4-10 6-2 3 5-2 5 5 3" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="35" cy="5.4" r="4" fill="currentColor"/></g>
   <g id="iDisc" fill="none" stroke="currentColor"><circle cx="32" cy="32" r="20" stroke-width="5"/><circle cx="32" cy="32" r="8" stroke-width="4"/><g fill="currentColor" stroke="none"><circle cx="32" cy="19" r="1.7"/><circle cx="43.3" cy="25.5" r="1.7"/><circle cx="43.3" cy="38.5" r="1.7"/><circle cx="32" cy="45" r="1.7"/><circle cx="20.7" cy="38.5" r="1.7"/><circle cx="20.7" cy="25.5" r="1.7"/></g></g>
   <g id="iCoin"><path d="M12 1l9.5 5.5v11L12 23l-9.5-5.500v-11z" fill="#ffc21a" stroke="none"/><path d="M15 8.500c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .8-3 2.3 0 3.2 6.2 1.6 6.2 5 0 1.5-1.4 2.5-3.2 2.5-1.5 0-2.7-.6-3.3-1.700M12 5.200v13.6" fill="none" stroke="#3a2a00" stroke-width="1.7"/></g>
   <g id="iLamp" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 5c-5 0-7.5 3-7.5 7s2.5 7 7.5 7c1.8-4.6 1.8-9.4 0-14z" fill="currentColor"/><path d="M14 7l7-1.500M14.5 12H22M14 17l7 1.5"/></g>
@@ -29,14 +28,14 @@
   <div class="gauge"><canvas id="rpm" width="420" height="420"></canvas><div class="spd"><b id="spd">0</b><small>KM/H</small></div><div class="gear" id="gear">N</div></div>
   <div id="msg" role="status"></div><div id="count"></div>
   <div class="steer" id="steer"><div class="track"><i id="knob"></i></div></div>
-  <button class="ctl left" id="left" aria-label="Steer left"><svg viewBox="0 0 64 64"><path d="M46 12v40L12 32z" class="fl"/></svg></button>
-  <button class="ctl right" id="right" aria-label="Steer right"><svg viewBox="0 0 64 64"><path d="M18 12v40l34-20z" class="fl"/></svg></button>
-  <button class="ctl tur" id="tur" aria-label="Turbo"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="21" fill="none" stroke="currentColor" stroke-width="3" stroke-opacity=".35"/><circle id="turI" cx="32" cy="32" r="21" fill="none" stroke="#1fd8e8" stroke-width="4" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 32 32)"/><path d="M36 13L20 36h10l-4 16 18-25H33z" fill="#24d3ea" stroke="none"/></svg></button>
-  <button class="ctl whe" id="whe" aria-label="Wheelie"><svg viewBox="0 0 64 64"><g transform="translate(3 15) rotate(36 47 38) translate(60 0) scale(-1 1)" style="display:none"/><g transform="translate(6 16) rotate(-34 13 38)"><use href="#iBike"/><circle cx="13" cy="38" r="5" fill="#8dff3a"/></g><path d="M8 63h48" class="ln"/></svg></button>
-  <button class="ctl stp" id="stp" aria-label="Stoppie, front wheel"><svg viewBox="0 0 64 64"><g transform="translate(-2 16) rotate(32 47 38)"><use href="#iBike"/><circle cx="47" cy="38" r="5" fill="#ff3322"/></g><path d="M8 63h48" class="ln"/></svg></button>
-  <button class="ctl rear" id="rear" aria-label="Drift, rear brake"><svg viewBox="0 0 64 64"><g transform="translate(2 8)"><use href="#iBike"/><circle cx="13" cy="38" r="6.6" fill="none" stroke="#ff9a1f" stroke-width="5"/></g><path d="M6 60c10-5 16 3 26-1s14 2 24-1" class="ln"/></svg></button>
-  <button class="ctl brk" id="brk" aria-label="Brake"><svg viewBox="0 0 64 64"><use href="#iDisc"/><path d="M47 14a24 24 0 0 1 8.5 23l-10-2.500A14 14 0 0 0 40 22z" fill="#e3261c" stroke="none"/></svg></button>
-  <button class="ctl gas" id="gas" aria-label="Throttle"><svg viewBox="0 0 64 64"><rect x="8" y="25" width="38" height="18" rx="4" class="fl"/><rect x="46" y="21" width="6" height="26" rx="2" class="fl"/><rect x="52" y="28" width="9" height="12" rx="2" class="fl"/><path d="M14 25v18M20 25v18M26 25v18M32 25v18M38 25v18" stroke="rgba(0,0,0,.45)" stroke-width="2"/><path d="M57 27V17c0-3-2-4-5-4L18 10c-5-.4-8 1-10 4" class="ln" stroke-width="5"/></svg></button>
+  <button class="ctl left" id="left" aria-label="Steer left"><svg viewBox="0 0 64 64"><path d="M39 13L21 32l18 19" class="ar"/></svg></button>
+  <button class="ctl right" id="right" aria-label="Steer right"><svg viewBox="0 0 64 64"><path d="M25 13l18 19-18 19" class="ar"/></svg></button>
+  <button class="ctl tur" id="tur" aria-label="Turbo"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28.5" fill="none" stroke="#fff" stroke-width="2" stroke-opacity=".12"/><circle id="turI" cx="32" cy="32" r="28.5" fill="none" stroke="#ffb02e" stroke-width="2.6" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 32 32)"/><path d="M36.500 14L21.500 34.500h8.600L27 50l15.500-21.500h-9z" fill="#f3f5f7" stroke="none"/></svg></button>
+  <button class="ctl whe" id="whe" aria-label="Wheelie"><img src="assets/ic_whe.webp" alt="" draggable="false"></button>
+  <button class="ctl stp" id="stp" aria-label="Stoppie, front wheel"><img src="assets/ic_stp.webp" alt="" draggable="false"></button>
+  <button class="ctl rear" id="rear" aria-label="Drift, rear brake"><img src="assets/ic_rear.webp" alt="" draggable="false"></button>
+  <button class="ctl brk" id="brk" aria-label="Brake"><img src="assets/ic_brk.webp" alt="" draggable="false"></button>
+  <button class="ctl gas" id="gas" aria-label="Throttle"><img src="assets/ic_gas.webp" alt="" draggable="false"></button>
   <div class="edge"><button id="bMus" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v11" /><circle cx="6.5" cy="18" r="2.6" fill="currentColor"/><circle cx="16.5" cy="15.5" r="2.6" fill="currentColor"/></svg></button><button id="slo" aria-label="Slow motion"><i id="sloI"></i><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.500v4l2.6 2M9.5 2.500h5M12 2.500V6"/></svg></button><button id="bReset" aria-label="Back to the road"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.3-5.200M5 4v4h4"/></svg></button></div>
   <button class="tb" id="bCam" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button class="tb" id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
   <div class="lts"><button id="bSigL" aria-label="Left signal"><svg viewBox="0 0 24 24"><path d="M10 5L3 12l7 7v-4h10V9H10z" fill="currentColor"/></svg></button><button id="bLamp" aria-label="Headlight"><svg viewBox="0 0 24 24"><use href="#iLamp"/></svg></button><button id="bSigR" aria-label="Right signal"><svg viewBox="0 0 24 24"><path d="M14 5l7 7-7 7v-4H4V9h10z" fill="currentColor"/></svg></button></div>
@@ -48,7 +47,7 @@
   <div id="pLoad"><div class="logo"><i>MOTO</i><b>RIDERS</b></div><div class="lbar"><i id="barI"></i></div><p id="loadT">Loading the garage</p></div>
 
   <div id="pHome" class="page" hidden>
-    <div class="logo sm"><svg viewBox="0 0 64 50"><use href="#iBike" transform="rotate(-24 13 38) translate(6 6)"/></svg><i>MOTO</i><b>RIDERS</b></div>
+    <div class="logo sm"><img src="assets/ic_whe.webp" alt=""><i>MOTO</i><b>RIDERS</b></div>
     <button id="bTouch">TOUCH SCREEN</button>
     <button id="bExit" class="red" aria-label="Exit full screen"><svg viewBox="0 0 24 24"><path d="M10 4h10v16H10M10 8V4M10 20v-4M14 12H3M7 8l-4 4 4 4" stroke-width="2.4"/></svg></button>
     <button id="bSet" class="gearb"><svg viewBox="0 0 48 48"><path d="M20.5 3h7l1.2 5.6 4.3 1.8 4.9-3 4.9 4.9-3 4.9 1.8 4.300L47 22.700v2.600l-5.4 1.2-1.8 4.3 3 4.9-4.9 4.9-4.9-3-4.3 1.800L27.5 45h-7l-1.2-5.6-4.3-1.8-4.9 3-4.9-4.9 3-4.9-1.8-4.300L1 25.300v-2.600l5.4-1.2 1.8-4.3-3-4.9 4.9-4.9 4.9 3 4.3-1.800z" fill="url(#chr)" stroke="none"/><circle cx="24" cy="24" r="8" fill="#2a2e32" stroke="none"/></svg>SETTINGS</button>
@@ -72,10 +71,10 @@
   </div>
 
   <div id="pMode" class="page" hidden><div class="cards">
-    <button id="bFree" style="--g:linear-gradient(160deg,#4aa3d8,#12405e)"><svg viewBox="0 0 96 60"><path d="M4 58V26h14v32M22 58V12h16v46M42 58V32h12v26M58 58V6h15v52M77 58V22h15v36" fill="currentColor" stroke="none"/></svg><b>CITY</b><span>Free ride, stunts, police</span></button>
-    <button id="bSolo" style="--g:linear-gradient(160deg,#e8902a,#6b2408)"><svg viewBox="0 0 96 60"><path d="M12 4v54M12 6h30v24H12M42 12h34v24H42" /><path d="M12 6h10v8H12zM32 6h10v8H32zM22 14h10v8H22zM12 22h10v8H12zM32 22h10v8H32zM52 12h10v8H52zM72 12h4v8h-4zM42 20h10v8H42zM62 20h10v8H62zM52 28h10v8H52z" fill="currentColor" stroke="none"/></svg><b>ISLAND RACE</b><span>Against five riders</span></button>
-    <button id="bIsland" style="--g:linear-gradient(160deg,#3fb58a,#0d4437)"><svg viewBox="0 0 96 60"><path d="M4 56c12-26 24-26 32-8L56 10l36 46z" fill="currentColor" stroke="none"/></svg><b>ISLAND</b><span>Open road, best lap</span></button>
-    <button id="bMulti" style="--g:linear-gradient(160deg,#8a56d8,#2b1152)"><svg viewBox="0 0 96 60"><g fill="currentColor" stroke="none"><circle cx="34" cy="16" r="11"/><path d="M12 56c0-16 9-25 22-25s22 9 22 25z"/><circle cx="66" cy="20" r="9"/><path d="M60 56h28c0-13-8-21-20-21-4 0-7 1-10 3 2 5 2 10 2 18z"/></g></svg><b>FRIENDS</b><span>Private room with a code</span></button>
+    <button id="bFree" style="--g:url(assets/m_city.webp)"><b>CITY</b><span>Free ride, stunts, police</span></button>
+    <button id="bSolo" style="--g:url(assets/m_race.webp)"><b>ISLAND RACE</b><span>Against five riders</span></button>
+    <button id="bIsland" style="--g:url(assets/m_island.webp)"><b>ISLAND</b><span>Open road, best lap</span></button>
+    <button id="bMulti" style="--g:url(assets/m_multi.webp)"><b>FRIENDS</b><span>Private room with a code</span></button>
   </div></div>
 
   <div class="panel" id="pMulti" hidden>

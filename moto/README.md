@@ -48,7 +48,7 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 
 ## Assets
 
-- Motorbikes, cars and building fronts: made for this game in Blender. The first bike was designed for this game as CAD, then textured and optimised in Blender.
+- Motorbikes, cars and building fronts: made for this game in Blender. The bikes follow the proportions of real motorcycle classes, with invented names and no maker logos. Button pictures and mode cards are renders of the game's own models.
 - Rider and helmet: modelled for this game in Blender.
 - Ground, road, rock and leather textures, skies, boulder, and the trees and grass the billboards were rendered from: [Poly Haven](https://polyhaven.com), CC0.
 - Street rider: body, clothes and shoes from MakeHuman, CC0.
