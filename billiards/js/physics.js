@@ -2,61 +2,69 @@
 // The step uses only + - * / and sqrt, which IEEE 754 defines exactly, so two phones
 // that start from the same numbers get the same shot to the last bit.
 
-export const R = 0.028575;            // ball radius
+export const R = 0.028575;            // ball radius, 2 1/4 in
 export const HL = 0.99, HW = 0.495;   // half length / width between cushion noses
 export const DT = 1 / 1000;
-const G = 9.81;
-const MU_SLIDE = 0.2, MU_ROLL = 0.0105, SPIN_DECAY = 11;
-const E_BALL = 0.95, MU_BALL = 0.055;
-const MU_CUSHION = 0.17;
-const NOSE = 0.0274;                  // horizontal reach of a ball under the cushion nose
-const DEPTH = 0.05;                   // cushion depth, nose to wood
-const R2 = R * R;
+const G = 9.81, R2 = R * R;
+
+// Measured values: Alciatore (billiards.colostate.edu, TP A-14, B-2, B-5, B-6), Mathavan et al. 2010.
+const MU_SLIDE = 0.2, MU_ROLL = 0.010, SPIN_DECAY = 10;           // ball on cloth
+const E_BALL = 0.95;                                              // ball on ball
+const E_BED = 0.5;                                                // ball dropped on cloth over slate
+const MU_NOSE = 0.14, MU_FACE = 0.16;                             // ball on rail cloth, on pocket facing
+const NOSE_H = 0.0363;                                            // nose height above the bed: 63.5 % of a ball
+const LEAN = (NOSE_H - R) / R;                                    // sine of the push-down angle at the nose
+const NOSE = 0.02752;                                             // horizontal reach of a ball under the nose
+const DEPTH = 0.05;                                               // cushion depth, nose to wood
+const E_LINER = 0.22, MU_LINER = 0.08, TILT = 0.24;               // leather at the back of a pocket, leaning in at the top
+const HOP = 0.8;                                                  // no ball leaves the bed faster than this
 
 export const MAX_SPEED = 8.4;         // cue-ball speed at full power
 
-export const POCKETS = [
-  { x: -1.018, y: 0.523, r: 0.060 }, { x: 0, y: 0.545, r: 0.058 }, { x: 1.018, y: 0.523, r: 0.060 },
-  { x: -1.018, y: -0.523, r: 0.060 }, { x: 0, y: -0.545, r: 0.058 }, { x: 1.018, y: -0.523, r: 0.060 },
+// Friction between two balls falls with their sliding speed: 0.00995 + 0.108 exp(-1.088 v), the fit to
+// Marlow's data in TP A-14. exp() may differ between browsers in the last bit, so it is a series here.
+function ballFriction(v) { const x = 1.088 * v; return 0.00995 + 0.108 / (1 + x * (1 + x / 2 * (1 + x / 3 * (1 + x / 4 * (1 + x / 5))))); }
+
+// Holes in the slate. Mouths: 5 in at the corners, 5 1/2 in at the sides - the generous end of real tables.
+const CORNER = 0.0898, SIDE = 0.070;  // corner jaw to corner point, side jaw to centre line
+const CX = HL + 0.020, CY = HW + 0.020, SY = HW + 0.058, RC = 0.060, RS = 0.058, Q = 0.7071067811865476;
+export const POCKETS = [              // nx, ny: out of the pocket, towards the table
+  { x: -CX, y: CY, r: RC, nx: Q, ny: -Q }, { x: 0, y: SY, r: RS, nx: 0, ny: -1 }, { x: CX, y: CY, r: RC, nx: -Q, ny: -Q },
+  { x: -CX, y: -CY, r: RC, nx: Q, ny: Q }, { x: 0, y: -SY, r: RS, nx: 0, ny: 1 }, { x: CX, y: -CY, r: RC, nx: -Q, ny: Q },
 ];
 
 // Where to aim so that the ball drops: the middle of each mouth.
-export const MOUTHS = [
-  { x: -0.968, y: 0.473, nx: 0.70710678, ny: -0.70710678 }, { x: 0, y: 0.508, nx: 0, ny: -1 }, { x: 0.968, y: 0.473, nx: -0.70710678, ny: -0.70710678 },
-  { x: -0.968, y: -0.473, nx: 0.70710678, ny: 0.70710678 }, { x: 0, y: -0.508, nx: 0, ny: 1 }, { x: 0.968, y: -0.473, nx: -0.70710678, ny: 0.70710678 },
-];
+export const MOUTHS = POCKETS.map((p, i) => ({ x: p.x + p.nx * (i % 3 === 1 ? 0.045 : 0.060), y: p.y + p.ny * (i % 3 === 1 ? 0.045 : 0.060), nx: p.nx, ny: p.ny }));
 
-// Cushion noses and pocket jaws, as segments with a normal that faces the cloth.
+// Cushion noses and pocket facings, as segments with a normal that faces the cloth.
 const C38 = 0.7880107536, S38 = 0.6156614753, C76 = 0.2419218956, S76 = 0.9702957263;
 export const SEGMENTS = [];
-const POINTS = [];
+const POINTS = [];                    // jaw tips, and the inner ends of the facings
 {
-  const add = (ax, ay, bx, by, nx, ny) => SEGMENTS.push({ ax, ay, bx, by, nx, ny, tx: 0, ty: 0, len: 0 });
+  const X = HL - CORNER, Y = HW - CORNER;
+  const add = (ax, ay, bx, by, nx, ny, face) => SEGMENTS.push({ ax, ay, bx, by, nx, ny, face, tx: 0, ty: 0, len: 0 });
   for (const s of [1, -1]) {
-    add(0.065, s * HW, 0.907, s * HW, 0, -s);
-    add(-0.907, s * HW, -0.065, s * HW, 0, -s);
-    add(s * HL, -0.412, s * HL, 0.412, -s, 0);
+    add(SIDE, s * HW, X, s * HW, 0, -s, false);
+    add(-X, s * HW, -SIDE, s * HW, 0, -s, false);
+    add(s * HL, -Y, s * HL, Y, -s, 0, false);
     for (const q of [1, -1]) {
       const lc = DEPTH / S38, ls = DEPTH / S76;
-      add(q * 0.907, s * HW, q * (0.907 + C38 * lc), s * (HW + S38 * lc), q * S38, -s * C38);
-      add(q * HL, s * 0.412, q * (HL + S38 * lc), s * (0.412 + C38 * lc), -q * C38, s * S38);
-      add(q * 0.065, s * HW, q * (0.065 - C76 * ls), s * (HW + S76 * ls), -q * S76, -s * C76);
-      POINTS.push([q * 0.907, s * HW], [q * HL, s * 0.412], [q * 0.065, s * HW]);
+      add(q * X, s * HW, q * (X + C38 * lc), s * (HW + S38 * lc), q * S38, -s * C38, true);
+      add(q * HL, s * Y, q * (HL + S38 * lc), s * (Y + C38 * lc), -q * C38, s * S38, true);
+      add(q * SIDE, s * HW, q * (SIDE - C76 * ls), s * (HW + S76 * ls), -q * S76, -s * C76, true);
     }
   }
   for (const g of SEGMENTS) {
     const dx = g.bx - g.ax, dy = g.by - g.ay;
     g.len = Math.sqrt(dx * dx + dy * dy); g.tx = dx / g.len; g.ty = dy / g.len;
+    if (g.face) POINTS.push({ x: g.ax, y: g.ay }, { x: g.bx, y: g.by });
   }
 }
 
-export function makeBalls() {
-  return Array.from({ length: 16 }, (_, id) => ({
-    id, x: 0, y: 0, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, on: true, moving: false,
-  }));
-}
+const still = { z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, moving: false, hole: -1, late: 0 };
+export function makeBalls() { return Array.from({ length: 16 }, (_, id) => ({ id, x: 0, y: 0, ...still, on: true })); }
 
-export class Table {
+export class Table {                  // z is the height of a ball above its place on the cloth
   constructor() { this.balls = makeBalls(); this.time = 0; this.events = []; this.acc = 0; }
 
   clone() {
@@ -67,12 +75,11 @@ export class Table {
 
   get moving() { for (const b of this.balls) if (b.on && b.moving) return true; return false; }
 
-  // Compact state for the network: [on, x, y] per ball.
+  // Compact state for the network: [x, y] per ball, 0 when it is down.
   save() { return this.balls.map(b => b.on ? [b.x, b.y] : 0); }
   load(s) {
     s.forEach((p, i) => {
-      const b = this.balls[i];
-      b.vx = b.vy = b.wx = b.wy = b.wz = 0; b.moving = false;
+      const b = Object.assign(this.balls[i], still);
       if (p) { b.on = true; b.x = +p[0]; b.y = +p[1]; } else b.on = false;
     });
   }
@@ -80,7 +87,8 @@ export class Table {
   // dx,dy: unit direction. v: speed. side, vert: tip offset from centre in ball radii (-0.5..0.5).
   strike(dx, dy, v, side = 0, vert = 0) {
     const b = this.balls[0], k = 2.5 * v / R;
-    b.vx = dx * v; b.vy = dy * v;
+    b.vx = dx * v; b.vy = dy * v; b.z = 0;
+    b.vz = v > 4 ? (v - 4) * 0.05 : 0;                       // a cue always points a little down: hard shots skip
     b.wx = -dy * k * vert; b.wy = dx * k * vert; b.wz = k * side;
     b.moving = true; this.time = 0; this.events.length = 0; this.acc = 0;
   }
@@ -100,7 +108,13 @@ export class Table {
     for (let i = 0; i < 16; i++) {
       const b = B[i];
       if (!b.on || !b.moving) continue;
-      const ux = b.vx - R * b.wy, uy = b.vy + R * b.wx;     // slip of the contact point
+      if (b.z > 0 || b.vz > 0 || b.hole >= 0) {              // in the air, or over a hole: only gravity
+        b.vz -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+        if (b.z <= 0 && b.hole < 0) this.land(b);
+        continue;
+      }
+      if (b.vz < 0) this.land(b);                            // pressed into the cloth by another ball
+      const ux = b.vx - R * b.wy, uy = b.vy + R * b.wx;      // slip of the contact point
       const u = Math.sqrt(ux * ux + uy * uy), max = 3.5 * MU_SLIDE * G * dt;
       if (u > max) {
         const ax = -MU_SLIDE * G * ux / u, ay = -MU_SLIDE * G * uy / u, k = 2.5 / R * dt;
@@ -113,7 +127,7 @@ export class Table {
       }
       const ds = SPIN_DECAY * dt;
       b.wz = b.wz > ds ? b.wz - ds : b.wz < -ds ? b.wz + ds : 0;
-      if (b.vx === 0 && b.vy === 0 && b.wz === 0 && u <= max) { b.moving = false; continue; }
+      if (b.vx === 0 && b.vy === 0 && b.wz === 0 && u <= max && b.vz <= 0) { b.moving = false; b.z = b.vz = 0; continue; }
       b.x += b.vx * dt; b.y += b.vy * dt;
     }
     for (let i = 0; i < 15; i++) {
@@ -124,43 +138,67 @@ export class Table {
         if (!b.on || !(a.moving || b.moving)) continue;
         const dx = b.x - a.x, dy = b.y - a.y;
         if (dx > 2 * R || dx < -2 * R) continue;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 4 * R2 && d2 > 0) this.hitBalls(a, b, dx, dy, d2);
+        const dz = b.z - a.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < 4 * R2 && d2 > 0) this.hitBalls(a, b, dx, dy, dz, d2);
       }
     }
     for (let i = 0; i < 16; i++) { const b = B[i]; if (b.on && b.moving) this.edges(b); }
   }
 
-  hitBalls(a, b, dx, dy, d2) {
-    let rvx = a.vx - b.vx, rvy = a.vy - b.vy;
-    if (rvx * dx + rvy * dy > 0) {
+  // Friction impulse against a surface: r points from the centre to the contact (length R), n is the push
+  // direction, jn the push per unit mass. Sliding friction, but never more than what stops the sliding.
+  rub(b, rx, ry, rz, nx, ny, nz, jn, mu) {
+    let sx = b.vx + b.wy * rz - b.wz * ry, sy = b.vy + b.wz * rx - b.wx * rz, sz = b.vz + b.wx * ry - b.wy * rx;
+    const sn = sx * nx + sy * ny + sz * nz; sx -= sn * nx; sy -= sn * ny; sz -= sn * nz;
+    const s = Math.sqrt(sx * sx + sy * sy + sz * sz);
+    if (s < 1e-9) return;
+    let f = mu * jn; if (f > s * 2 / 7) f = s * 2 / 7; f /= -s;
+    const jx = f * sx, jy = f * sy, jz = f * sz, k = 2.5 / R2;
+    b.vx += jx; b.vy += jy; b.vz += jz;
+    b.wx += k * (ry * jz - rz * jy); b.wy += k * (rz * jx - rx * jz); b.wz += k * (rx * jy - ry * jx);
+  }
+
+  land(b) {
+    const v = -b.vz; b.z = 0;
+    if (v <= 0) return;
+    const e = v > 0.12 ? E_BED : 0;
+    b.vz = e * v;
+    this.rub(b, 0, 0, -R, 0, 0, 1, (1 + e) * v, MU_SLIDE); b.vz = e * v;
+  }
+
+  hitBalls(a, b, dx, dy, dz, d2) {
+    let rvx = a.vx - b.vx, rvy = a.vy - b.vy, rvz = a.vz - b.vz;
+    const vd = rvx * dx + rvy * dy + rvz * dz;
+    if (vd > 0) {
       // Go back to the moment of contact, so that the normal is exact.
-      const vv = rvx * rvx + rvy * rvy, vd = rvx * dx + rvy * dy;
-      const disc = vd * vd - vv * (d2 - 4 * R2);
+      const vv = rvx * rvx + rvy * rvy + rvz * rvz, disc = vd * vd - vv * (d2 - 4 * R2);
       let t = disc > 0 ? (-vd + Math.sqrt(disc)) / vv : 0;
       if (t > DT) t = DT;
-      a.x -= a.vx * t; a.y -= a.vy * t; b.x -= b.vx * t; b.y -= b.vy * t;
-      dx = b.x - a.x; dy = b.y - a.y;
-      const d = Math.sqrt(dx * dx + dy * dy), nx = dx / d, ny = dy / d;
-      const vn = rvx * nx + rvy * ny;
+      a.x -= a.vx * t; a.y -= a.vy * t; a.z -= a.vz * t; b.x -= b.vx * t; b.y -= b.vy * t; b.z -= b.vz * t;
+      dx = b.x - a.x; dy = b.y - a.y; dz = b.z - a.z;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz), nx = dx / d, ny = dy / d, nz = dz / d;
+      const vn = rvx * nx + rvy * ny + rvz * nz;
       if (vn > 0) {
         const jn = (1 + E_BALL) * 0.5 * vn;                  // impulse / mass
         const sx = a.wx + b.wx, sy = a.wy + b.wy, sz = a.wz + b.wz;
-        const tx = rvx - vn * nx - R * sz * ny, ty = rvy - vn * ny + R * sz * nx, tz = R * (sx * ny - sy * nx);
+        const tx = rvx - vn * nx + R * (sy * nz - sz * ny), ty = rvy - vn * ny + R * (sz * nx - sx * nz), tz = rvz - vn * nz + R * (sx * ny - sy * nx);
         const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
         let jx = 0, jy = 0, jz = 0;
         if (tl > 1e-9) {
-          const jt = Math.min(MU_BALL * jn, tl / 7) / tl;
+          const jt = Math.min(ballFriction(tl) * jn, tl / 7) / tl;
           jx = -jt * tx; jy = -jt * ty; jz = -jt * tz;
         }
-        a.vx += -jn * nx + jx; a.vy += -jn * ny + jy; b.vx += jn * nx - jx; b.vy += jn * ny - jy;
-        const k = 2.5 / R, wx = k * ny * jz, wy = -k * nx * jz, wz = k * (nx * jy - ny * jx);
+        a.vx += -jn * nx + jx; a.vy += -jn * ny + jy; a.vz += -jn * nz + jz;
+        b.vx += jn * nx - jx; b.vy += jn * ny - jy; b.vz += jn * nz - jz;
+        const k = 2.5 / R, wx = k * (ny * jz - nz * jy), wy = k * (nz * jx - nx * jz), wz = k * (nx * jy - ny * jx);
         a.wx += wx; a.wy += wy; a.wz += wz; b.wx += wx; b.wy += wy; b.wz += wz;
         a.moving = b.moving = true;
+        for (const c of [a, b]) if (c.vz > HOP) c.vz = HOP; else if (c.vz > 0 && c.vz < 0.03 && c.z <= 0) c.vz = 0;
         this.events.push({ t: this.time, k: 'ball', a: a.id, b: b.id, v: vn });
       }
-      a.x += a.vx * t; a.y += a.vy * t; b.x += b.vx * t; b.y += b.vy * t;
-      dx = b.x - a.x; dy = b.y - a.y; d2 = dx * dx + dy * dy;
+      a.x += a.vx * t; a.y += a.vy * t; a.z += a.vz * t; b.x += b.vx * t; b.y += b.vy * t; b.z += b.vz * t;
+      for (const c of [a, b]) if (c.z < 0 && c.hole < 0) c.z = 0;
+      dx = b.x - a.x; dy = b.y - a.y; dz = b.z - a.z; d2 = dx * dx + dy * dy + dz * dz;
     }
     if (d2 < 4 * R2 && d2 > 0) {                             // resting overlap
       const d = Math.sqrt(d2), p = (2 * R - d) * 0.5 / d;
@@ -170,42 +208,93 @@ export class Table {
 
   edges(b) {
     const ax = b.x < 0 ? -b.x : b.x, ay = b.y < 0 ? -b.y : b.y;
-    if (ax < HL - NOSE - 0.001 && ay < HW - NOSE - 0.001) return;
-    for (let i = 0; i < 6; i++) {
-      const p = POCKETS[i], dx = b.x - p.x, dy = b.y - p.y;
-      if (dx * dx + dy * dy < p.r * p.r) {
-        this.events.push({ t: this.time, k: 'pot', a: b.id, p: i, v: Math.sqrt(b.vx * b.vx + b.vy * b.vy), vx: b.vx, vy: b.vy, x: b.x, y: b.y });
-        b.on = false; b.moving = false; return;
+    if (ax < HL - NOSE - 0.001 && ay < HW - NOSE - 0.001) { b.hole = -1; return; }
+    if (b.z > -0.02) {
+      let hit = false;
+      for (const s of SEGMENTS) {
+        const px = b.x - s.ax, py = b.y - s.ay, along = px * s.tx + py * s.ty;
+        if (along < 0 || along > s.len) continue;
+        const d = px * s.nx + py * s.ny;
+        if (d < NOSE && d > -NOSE) { this.hitCushion(b, s.nx, s.ny, NOSE - d, s.face); hit = true; }
+      }
+      if (!hit) for (const q of POINTS) {
+        const dx = b.x - q.x, dy = b.y - q.y, d2 = dx * dx + dy * dy;
+        if (d2 < NOSE * NOSE && d2 > 0) { const d = Math.sqrt(d2); this.hitCushion(b, dx / d, dy / d, NOSE - d, true); }
       }
     }
-    let hit = false;
-    for (const s of SEGMENTS) {
-      const px = b.x - s.ax, py = b.y - s.ay, along = px * s.tx + py * s.ty;
-      if (along < 0 || along > s.len) continue;
-      const d = px * s.nx + py * s.ny;
-      if (d < NOSE && d > -NOSE) { this.hitCushion(b, s.nx, s.ny, NOSE - d); hit = true; }
+    let hole = -1;
+    for (let i = 0; i < 6; i++) {
+      const p = POCKETS[i], dx = b.x - p.x, dy = b.y - p.y;
+      if (dx * dx + dy * dy < p.r * p.r) { hole = i; break; }
     }
-    if (!hit) for (const q of POINTS) {
-      const dx = b.x - q[0], dy = b.y - q[1], d2 = dx * dx + dy * dy;
-      if (d2 < NOSE * NOSE && d2 > 0) { const d = Math.sqrt(d2); this.hitCushion(b, dx / d, dy / d, NOSE - d); }
+    if (b.hole >= 0 && b.z < 0) hole = b.hole;               // below the cloth there is only one way: down
+    b.hole = hole;
+    if (hole >= 0) this.overHole(b, POCKETS[hole]);
+    else { b.late = 0; if (b.z < 0) b.z = 0; }
+  }
+
+  // The slate is cut in a circle. The ball rolls over the rim, or flies to the leather at the back, and drops.
+  overHole(b, p) {
+    const dx = b.x - p.x, dy = b.y - p.y, d = Math.sqrt(dx * dx + dy * dy) || 1e-9, ux = dx / d, uy = dy / d;
+    const front = ux * p.nx + uy * p.ny > 0.17;
+    if (front && b.z > -R) {                                 // the rim
+      const h = p.r - d, v = R + b.z, l2 = h * h + v * v;
+      if (h > 0 && l2 < R2) {
+        const l = Math.sqrt(l2), nx = -ux * h / l, ny = -uy * h / l, nz = v / l;
+        b.x += nx * (R - l); b.y += ny * (R - l); b.z += nz * (R - l);
+        const vn = -(b.vx * nx + b.vy * ny + b.vz * nz);
+        if (vn > 0) { const j = (vn > 0.2 ? 1.3 : 1) * vn; b.vx += j * nx; b.vy += j * ny; b.vz += j * nz; this.rub(b, -nx * R, -ny * R, -nz * R, nx, ny, nz, j, MU_SLIDE); }
+      }
+    } else if (d > p.r - R) {                                // the leather
+      b.x = p.x + ux * (p.r - R); b.y = p.y + uy * (p.r - R);
+      const vn = b.vx * ux + b.vy * uy;
+      if (vn > 0) {
+        const c = 1 - TILT * TILT / 2, into = vn * c + b.vz * TILT, j = into > 0 ? (1 + E_LINER) * into : 0;
+        b.vx -= j * c * ux; b.vy -= j * c * uy; b.vz -= j * TILT;
+        this.rub(b, ux * R, uy * R, 0, -ux, -uy, 0, j, MU_LINER);
+        if (vn > 0.4) this.events.push({ t: this.time, k: 'liner', a: b.id, p: b.hole, v: vn });
+      }
+    }
+    if (b.z < -R || ++b.late > 1500) {                       // its middle is below the cloth: it is down
+      this.events.push({ t: this.time, k: 'pot', a: b.id, p: b.hole, v: Math.sqrt(b.vx * b.vx + b.vy * b.vy), x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz });
+      b.on = b.moving = false;
     }
   }
 
-  hitCushion(b, nx, ny, depth) {
+  // The nose touches the ball above its middle, so it also presses the ball into the cloth, and both
+  // contacts rub while the rubber gives and pushes back (Mathavan, Jackson & Parkin 2010). The push is
+  // cut into small parts: first until the ball stops coming, then until the rubber has returned its share.
+  hitCushion(b, nx, ny, depth, face) {
     b.x += nx * depth; b.y += ny * depth;
     const vn = -(b.vx * nx + b.vy * ny);
     if (vn <= 0) return;
-    let e = 0.86 - 0.045 * vn; if (e < 0.55) e = 0.55;
-    const jn = (1 + e) * vn;
-    const sx = b.vx + vn * nx + R * b.wz * ny, sy = b.vy + vn * ny - R * b.wz * nx, sz = -R * (b.wx * ny - b.wy * nx);
-    const sl = Math.sqrt(sx * sx + sy * sy + sz * sz);
-    b.vx += jn * nx; b.vy += jn * ny;
-    if (sl > 1e-9) {
-      const jt = Math.min(MU_CUSHION * jn, sl * 2 / 7) / sl, jx = -jt * sx, jy = -jt * sy, jz = -jt * sz;
-      b.vx += jx; b.vy += jy;
-      const k = 2.5 / R;                                     // r = -R n, so torque = r x J
-      b.wx += -k * ny * jz; b.wy += k * nx * jz; b.wz += -k * (nx * jy - ny * jx);
+    if (vn < 0.004) { b.vx += vn * nx; b.vy += vn * ny; return; }
+    const low = b.z < 0.006 ? (b.z > 0 ? b.z : 0) : 0.006, s = face ? 0.1 : LEAN - low / R, c = Math.sqrt(1 - s * s);
+    const Nx = c * nx, Ny = c * ny, Nz = -s, rx = -Nx * R, ry = -Ny * R, rz = -Nz * R, bed = b.z <= 0.0005 && b.hole < 0;
+    const mu = face ? MU_FACE : MU_NOSE;
+    let e = face ? 0.60 - 0.05 * vn : 0.95 - 0.035 * vn; const least = face ? 0.35 : 0.68; if (e < least) e = least;
+    let come = -(b.vx * Nx + b.vy * Ny + b.vz * Nz), work = 0, press = 0;
+    if (come <= 0) return;
+    const part = come / 12; let back = false, left = 0;
+    for (let i = 0; i < 80; i++) {
+      const v0 = b.vx * Nx + b.vy * Ny + b.vz * Nz, x = b.vx, y = b.vy, z = b.vz, wx = b.wx, wy = b.wy, wz = b.wz;
+      this.rub(b, rx, ry, rz, Nx, Ny, Nz, part, mu);
+      b.vx += part * Nx; b.vy += part * Ny; b.vz += part * Nz;
+      let t = 0;
+      if (bed && b.vz < 0) { t = -b.vz; b.vz = 0; this.rub(b, 0, 0, -R, 0, 0, 1, t, MU_SLIDE); b.vz = 0; }
+      const v1 = b.vx * Nx + b.vy * Ny + b.vz * Nz, w = (v0 + v1) * 0.5 * part;
+      let f = 1, end = false;
+      if (!back) { if (v1 >= 0) { f = -v0 / (v1 - v0); work += -v0 * 0.5 * part * f; left = e * e * work; back = true; } else work -= w; }
+      else if (w >= left) { f = left / w; end = true; } else left -= w;
+      if (f < 1) {
+        b.vx = x + (b.vx - x) * f; b.vy = y + (b.vy - y) * f; b.vz = z + (b.vz - z) * f;
+        b.wx = wx + (b.wx - wx) * f; b.wy = wy + (b.wy - wy) * f; b.wz = wz + (b.wz - wz) * f;
+      }
+      press += t * f;
+      if (end) break;
     }
+    if (bed) { b.vz = 0.12 * press - 0.04; if (b.vz < 0) b.vz = 0; }        // the slate pushes back: fast balls hop off the rail
+    if (b.vz > HOP) b.vz = HOP;
     this.events.push({ t: this.time, k: 'rail', a: b.id, v: vn });
   }
 }
@@ -233,11 +322,11 @@ export function rack(table, seed) {
   let k = 0;
   for (let i = 0; i < 5; i++) for (let j = 0; j <= i; j++, k++) {
     const id = k === 4 ? 8 : k === 10 ? c1 : k === 14 ? c2 : rest.pop(), b = table.balls[id];
-    b.on = true; b.moving = false; b.vx = b.vy = b.wx = b.wy = b.wz = 0;
+    Object.assign(b, still, { on: true });
     b.x = FOOT + i * row + (rnd() - 0.5) * 0.00008; b.y = (j - i / 2) * gap + (rnd() - 0.5) * 0.00008;
   }
   const c = table.balls[0];
-  Object.assign(c, { on: true, moving: false, x: HEAD, y: 0, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0 });
+  Object.assign(c, still, { on: true, x: HEAD, y: 0 });
 }
 
 export function canPlace(table, x, y, kitchen) {
@@ -262,7 +351,7 @@ export function nearestPlace(table, x, y, kitchen) {
 
 export function respot(table, id) {
   const b = table.balls[id];
-  Object.assign(b, { on: false, moving: false, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0 });
+  Object.assign(b, still, { on: false });
   for (let k = 0; k < 400; k++) {
     const x = FOOT + (k < 200 ? k : 199 - k) * 0.002;
     let ok = true;
@@ -300,6 +389,34 @@ export function trace(table, dx, dy, from = table.balls[0], skip = 0) {
   best.gx = from.x + dx * best.t; best.gy = from.y + dy * best.t;
   if (best.ball) { best.nx = (best.ball.x - best.gx) / (2 * R); best.ny = (best.ball.y - best.gy) / (2 * R); }
   return best;
+}
+
+const lab = new Table();              // an empty table for trying things out
+const alone = (b, more) => { for (const o of lab.balls) o.on = false; lab.events.length = 0; return Object.assign(lab.balls[b.id], still, { on: true, x: b.x, y: b.y }, more); };
+
+// Two balls that rub throw the object ball off the line of centres, by up to six degrees on slow shots, and
+// spin changes it. This gives the direction to shoot from cue ball c so that ball b still leaves along (ox, oy),
+// the way a player corrects without thinking. null if b cannot be sent there from here.
+export function aimAt(c, b, ox, oy, v, side = 0, vert = 0) {
+  let nx = ox, ny = oy;
+  for (let i = 0; ; i++) {
+    let dx = b.x - nx * 2 * R - c.x, dy = b.y - ny * 2 * R - c.y; const l = Math.sqrt(dx * dx + dy * dy); if (l < 1e-6) return null;
+    dx /= l; dy /= l;
+    if (dx * nx + dy * ny < 0.06) return i ? undefined : null;
+    if (i === 4) return { dx, dy };
+    const o = alone(b), q = lab.balls[0]; Object.assign(q, still, { on: true, x: c.x, y: c.y }); lab.strike(dx, dy, v, side, vert);
+    for (let n = 4000; n-- > 0 && !o.moving && q.on && q.moving;) lab.step();
+    if (!o.moving) return i ? undefined : { dx, dy };                                          // too soft to get there
+    const m = Math.sqrt(o.vx * o.vx + o.vy * o.vy) || 1, s = (o.vx * oy - o.vy * ox) / m;
+    const x = nx - ny * s, y = ny + nx * s, k = Math.sqrt(x * x + y * y); nx = x / k; ny = y / k;
+  }
+}
+
+// The pocket that a ball rolling along (nx, ny) falls into without touching a cushion nose, or -1.
+export function dropsIn(b, nx, ny) {
+  const v = 1.6, o = alone(b, { vx: nx * v, vy: ny * v, wx: -ny * v / R, wy: nx * v / R, moving: true });
+  for (let n = 1700; n-- > 0 && o.on && o.moving;) { lab.step(); if (lab.events.length && Math.abs(o.x) < HL - CORNER && Math.abs(o.x) > SIDE) return -1; }
+  const e = lab.events[lab.events.length - 1]; return e && e.k === 'pot' ? e.p : -1;
 }
 
 export function powerToSpeed(p) { return 0.25 + (MAX_SPEED - 0.25) * p ** 1.7; }

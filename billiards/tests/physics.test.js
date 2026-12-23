@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Table, rack, R, HL, HW, POCKETS, MOUTHS, trace, powerToSpeed, canPlace, nearestPlace, respot } from '../js/physics.js';
+import { Table, rack, R, HL, HW, POCKETS, MOUTHS, trace, aimAt, dropsIn, powerToSpeed, canPlace, nearestPlace, respot } from '../js/physics.js';
 import { newGame, judge, legalTargets } from '../js/rules.js';
 import { think } from '../js/ai.js';
 
 const only = (...list) => { const t = new Table(); t.balls.forEach(b => b.on = false); for (const [id, x, y] of list) Object.assign(t.balls[id], { on: true, x, y }); return t; };
-const energy = t => t.balls.reduce((s, b) => s + (b.on ? b.vx ** 2 + b.vy ** 2 + 0.4 * R * R * (b.wx ** 2 + b.wy ** 2 + b.wz ** 2) : 0), 0);
+const energy = t => t.balls.reduce((s, b) => s + (b.on ? b.vx ** 2 + b.vy ** 2 + b.vz ** 2 + 2 * 9.81 * (b.z + 0.05) + 0.4 * R * R * (b.wx ** 2 + b.wy ** 2 + b.wz ** 2) : 0), 0);
 const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
 
 test('a rolling ball stops after v²/(2 mu g), plus the sliding start', () => {
   const t = only([0, -0.9, 0]); t.strike(1, 0, 0.5, 0, 0.4); t.run();
-  assert.ok(Math.abs(t.balls[0].x + 0.9 - 0.25 / (2 * 0.0105 * 9.81)) < 0.02, String(t.balls[0].x));
+  assert.ok(Math.abs(t.balls[0].x + 0.9 - 0.25 / (2 * 0.010 * 9.81)) < 0.02, String(t.balls[0].x));
 });
 
 test('a centre-ball stun shot stops dead; draw comes back; follow goes on', () => {
@@ -54,6 +54,36 @@ test('straight pots drop in all six pockets, slow and fast', () => {
     t.strike(-m.nx, -m.ny, v, 0, -0.1); t.run();
     assert.ok(!t.balls[3].on, `pocket ${p} at ${v}`); assert.equal(t.events.find(e => e.k === 'pot' && e.a === 3).p, p);
   });
+});
+
+test('a ball aimed at a pocket goes in, whatever the cut, speed or spin', () => {
+  let shots = 0, miss = 0;
+  for (let k = 0; k < 6; k++) for (const face of [-0.5, 0, 0.5]) for (const od of [0.25, 0.7]) for (const cut of [-0.9, -0.4, 0, 0.4, 0.9]) for (const [p, side, vert] of [[0.35, 0, 0], [0.6, 0.3, -0.2], [0.85, 0, 0.3]]) {
+    const m = MOUTHS[k], c = Math.cos(face), s = Math.sin(face), bx = m.x + (m.nx * c - m.ny * s) * od, by = m.y + (m.nx * s + m.ny * c) * od, ox = (m.x - bx) / od, oy = (m.y - by) / od;
+    const u = Math.cos(cut), w = Math.sin(cut), gx = bx - ox * 2 * R, gy = by - oy * 2 * R, cx = gx - (ox * u - oy * w) * 0.3, cy = gy - (ox * w + oy * u) * 0.3;
+    if ([[bx, by], [cx, cy], [gx, gy]].some(([x, y]) => Math.abs(x) > HL - 0.03 || Math.abs(y) > HW - 0.03)) continue;
+    const t = only([0, cx, cy], [1, bx, by]), d = aimAt(t.balls[0], t.balls[1], ox, oy, powerToSpeed(p), side, vert);
+    assert.equal(dropsIn(t.balls[1], ox, oy), k); t.strike(d.dx, d.dy, powerToSpeed(p), side, vert); t.run(6); shots++; if (t.balls[1].on) miss++;
+  }
+  assert.ok(shots > 250 && miss <= shots * 0.01, `${miss} of ${shots} missed`);
+});
+
+test('a ball that is over a hole never comes back out', () => {
+  for (const k of [1, 2]) for (const v of [0.3, 2, 5, 8]) for (const off of [-0.04, -0.02, 0, 0.02, 0.04]) for (const an of [-0.5, 0, 0.5]) for (const roll of [0, 1]) {
+    const m = MOUTHS[k], c = Math.cos(an), s = Math.sin(an), dx = -(m.nx * c - m.ny * s), dy = -(m.nx * s + m.ny * c), t = only([1, m.x - m.ny * off - dx * 0.2, m.y + m.nx * off - dy * 0.2]), b = t.balls[1];
+    Object.assign(b, { vx: dx * v, vy: dy * v, wx: -dy * v / R * roll, wy: dx * v / R * roll, moving: true }); let over = false;
+    while (t.moving && t.time < 2) { t.step(); if (Math.hypot(b.x - POCKETS[k].x, b.y - POCKETS[k].y) < 0.04) over = true; assert.ok(!(over && b.on && b.hole < 0), `pocket ${k} at ${v} m/s, ${off} off, ${an} rad`); }
+  }
+});
+
+test('throw: slow half-ball hits leave the line of centres by a few degrees, fast ones less, side spin changes it', () => {
+  const angle = (v, side) => { const t = only([0, -0.02, 0]), n = 30 / 57.29578; Object.assign(t.balls[1], { on: true, x: 2 * R * Math.cos(n), y: 2 * R * Math.sin(n) }); t.strike(1, 0, v, side, 0); while (!t.balls[1].moving) t.step(); return 30 - Math.atan2(t.balls[1].vy, t.balls[1].vx) * 57.29578; };
+  assert.ok(angle(0.9, 0) > 3 && angle(0.9, 0) < 6.5, String(angle(0.9, 0))); assert.ok(angle(6, 0) < 0.6 * angle(0.9, 0), String(angle(6, 0))); assert.ok(angle(2, 0.4) < angle(2, 0) - 1);
+});
+
+test('cushions: a full-power shot runs four to six lengths, and leaves the rail slower and lower than it came', () => {
+  const t = only([0, -0.7, 0.1]), b = t.balls[0]; let d = 0, x = b.x; t.strike(1, 0, powerToSpeed(1)); while (t.moving) { t.step(); d += Math.abs(b.x - x); x = b.x; assert.ok(b.z < 0.02); }
+  assert.ok(d / (2 * HL) > 4 && d / (2 * HL) < 6, String(d / (2 * HL)));
 });
 
 test('a ball frozen to the rail rolls into the corner', () => {

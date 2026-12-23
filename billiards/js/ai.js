@@ -1,5 +1,5 @@
 // Computer player: lists pots, plays the promising ones in the real physics, keeps the best.
-import { Table, R, MOUTHS, HL, HW, powerToSpeed, nearestPlace, trace } from './physics.js';
+import { Table, R, MOUTHS, HL, HW, powerToSpeed, nearestPlace, trace, aimAt } from './physics.js';
 import { legalTargets, judge, groupOf } from './rules.js';
 
 const LEVELS = {
@@ -34,7 +34,7 @@ export function findPots(balls, targets, cx, cy) {
       let dx = gx - cx, dy = gy - cy; const cd = Math.hypot(dx, dy); if (cd < 1e-4) return; dx /= cd; dy /= cd;
       const cut = dx * ox + dy * oy;
       if (cut < 0.22 || !clear(balls, b.x, b.y, m.x, m.y, [0, id]) || !clear(balls, cx, cy, gx, gy, [0, id])) return;
-      out.push({ id, p, dx, dy, cd, od, cut, score: cut * cut * (0.4 + 0.6 * face) / ((0.35 + cd) * (0.3 + od)) });
+      out.push({ id, p, dx, dy, ox, oy, cd, od, cut, score: cut * cut * (0.4 + 0.6 * face) / ((0.35 + cd) * (0.3 + od)) });
     });
   }
   return out.sort((a, b) => b.score - a.score);
@@ -92,8 +92,8 @@ export function* think(table, game, level = 'medium', rnd = Math.random) {
   for (const p of pots) {
     const need = Math.min(0.72, 0.2 + 0.13 * (p.cd + p.od / Math.max(0.3, p.cut)));
     for (const [power, vert] of [[need, 0], [need, -0.3], [need, 0.3], [Math.min(0.85, need + 0.17), 0]]) {
-      // Contact friction throws the object ball a little, so also try aiming a hair thinner and fuller.
-      for (const da of [0, 0.004, -0.004]) consider({ dx: p.dx - p.dy * da, dy: p.dy + p.dx * da, power, side: 0, vert });
+      const d = aimAt({ x: cx, y: cy }, balls[p.id], p.ox, p.oy, powerToSpeed(power), 0, vert) || p;
+      for (const da of [0, 0.003, -0.003]) consider({ dx: d.dx - d.dy * da, dy: d.dy + d.dx * da, power, side: 0, vert });
       yield;
       if (level === 'easy') break;
     }

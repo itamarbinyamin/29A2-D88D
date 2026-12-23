@@ -10,7 +10,7 @@ import numpy as np
 
 ap = argparse.ArgumentParser()
 for a in ('tex', 'cad', 'font', 'out'): ap.add_argument('--' + a, required=True)
-ap.add_argument('--scans', required=True, help='models fetched by scans.py'); ap.add_argument('--stage', default='all'); ap.add_argument('--quality', type=float, default=1.0); ap.add_argument('--groups', default='shell,props,table,cloth,lamp')
+ap.add_argument('--scans', required=True, help='models fetched by scans.py'); ap.add_argument('--stage', default='all'); ap.add_argument('--quality', type=float, default=1.0); ap.add_argument('--views', default='room'); ap.add_argument('--groups', default='shell,props,table,cloth,lamp')
 A = ap.parse_args(); os.makedirs(A.out, exist_ok=True); random.seed(3)
 A.tex, A.cad, A.font, A.out = map(os.path.abspath, (A.tex, A.cad, A.font, A.out))
 
@@ -26,11 +26,13 @@ M = {
     'ceiling':    dict(t='plaster', s=2.0, c=(.10, .085, .075), r=1.0),
     'panel':      dict(t='wood', s=1.9, c=(.42, .34, .30), r=1.25),
     'wood':       dict(t='wood', s=1.5, c=(1.0, .88, .80), r=.8),
-    'woodbody':   dict(t='wood', s=1.7, c=(.80, .66, .58), r=.9),
+    'woodbody':   dict(t='sapele', s=.8, c=(.50, .37, .30), r=.8),
     'maple':      dict(t='maple', s=0.5, c=(1, 1, 1), r=.8),
     'leather':    dict(t='leather', s=0.4, c=(.9, .82, .8), r=1.0),
-    'cloth':      dict(t='cloth', s=.06, c=(.004, .112, .058), r=1.0),
-    'cushion':    dict(t='cloth', s=.06, c=(.004, .104, .053), r=1.0),
+    'rail':       dict(t='sapele', s=.62, c=(.50, .37, .30), r=.60),
+    'casting':    dict(c=(.36, .17, .040), r=.27, m=1.0),
+    'cloth':      dict(t='cloth', s=.285, c=(.006, .092, .042), r=1.0),
+    'cushion':    dict(t='cloth', s=.285, c=(.006, .092, .042), r=1.0),
     'brass':      dict(c=(.78, .53, .24), r=.28, m=1.0),
     'blackmetal': dict(c=(.030, .028, .026), r=.42, m=.6),
     'steel':      dict(c=(.62, .61, .59), r=.25, m=1.0),
@@ -48,7 +50,7 @@ M = {
     'labeldark':  dict(c=(.035, .035, .040), r=.6),
     'shade':      dict(c=(.010, .060, .042), r=.16),
     'enamel':     dict(c=(.82, .80, .74), r=.30),
-    'liner':      dict(t='leather', s=0.4, c=(.16, .13, .12), r=1.1),
+    'liner':      dict(t='leather', s=0.16, c=(.26, .20, .17), r=1.0),
     'labels':     dict(t='labels', uv=True, c=(.86, .80, .68), r=.62),
     'chair':      dict(t='chair', uv=True, c=(1.5, 1.35, 1.25), r=.85),
     'dart':       dict(t='dart', uv=True, c=(1, 1, 1), r=1.0),
@@ -304,22 +306,24 @@ def neon(txt, y, z, size, mat, r):
     o.data.materials.clear(); o.data.materials.append(MAT[mat]); o['mat'] = mat; o['angle'] = 80; o['grain'] = -1; OBJ.append((o, 'glow')); return o
 neon('ביליארד', 0, 2.24, .42, 'neonred', .0085)
 
-# --- the table and lamp from the 3D Builds model ---------------------------------------------------------
-CAD = {'bed_cloth': ('cloth', 'cloth'), 'cushion_cloth': ('cushion', 'table'), 'rail_wood': ('wood', 'table'), 'body_wood': ('woodbody', 'table'),
-       'pocket_liners': ('liner', 'table'), 'metal_trim': ('brass', 'table'), 'rail_sights': ('pearl', 'table'),
+# --- the table's body, the lamp, rack and cue from the 3D Builds model ---------------------------------------------------------
+CAD = {'body_wood': ('woodbody', 'table'), 'metal_trim': ('brass', 'table'),
        'lamp_shades': ('shade', 'lamp'), 'lamp_shades_inner': ('enamel', 'lamp'), 'lamp_metal': ('brass', 'lamp'), 'lamp_bulbs': ('bulb', 'glow'), 'rack': ('wood', 'props')}
 CUE = {'cue_tip': 'blue', 'cue_ferrule': 'cream', 'cue_shaft': 'maple', 'cue_rings': 'steel', 'cue_wrap': 'black', 'cue_butt': 'wood'}
 LAMPX = (-.62, 0, .62)
-def stl(name, mat, group, angle=32, at=None):
+def stl(name, mat, group, angle=32, at=None, below=9):
     bpy.ops.wm.stl_import(filepath=f'{A.cad}/{name}.stl', global_scale=.001); o = bpy.context.object
-    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5); bm.to_mesh(o.data); bm.free()
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z * o.scale.z > below], context='VERTS'); bm.to_mesh(o.data); bm.free()
     o.data.materials.clear(); o.data.materials.append(MAT[mat]); o['mat'] = mat; o['angle'] = angle; o['grain'] = -1
     if at: o.matrix_world = at
     for p in o.data.polygons: p.use_smooth = True
     OBJ.append((o, group)); return o
 RACK_AT = Matrix.Translation((-1.25, -RY, 1.62)) @ Matrix.Rotation(-math.pi / 2, 4, 'X') @ Matrix.Rotation(math.pi / 2, 4, 'Z')   # hung on the wall
-for n_, (mat, group) in CAD.items(): stl(n_, mat, group, at=RACK_AT if n_ == 'rack' else None)
+for n_, (mat, group) in CAD.items(): stl(n_, mat, group, at=RACK_AT if n_ == 'rack' else None, below=.5 if n_ == 'metal_trim' else 9)   # of the trim, only the feet: table.py makes the top
 for n_, mat in CUE.items(): stl(n_, mat, 'cue')
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import table; table.build(finish)
 
 # --- light -----------------------------------------------------------------------------------------------
 def area(x, y, z, r, power, color, rot=(0, 0, 0), shape='DISK', ry=None, spread=math.pi):
@@ -400,8 +404,9 @@ for o in FINAL['cue']: o.hide_render = True
 if A.stage in ('look', 'all'):
     scene.view_settings.view_transform = 'AgX'; scene.view_settings.exposure = .4
     scene.render.resolution_x, scene.render.resolution_y = 800, 500; cy.samples = 32
-    for i, (l, t) in enumerate([((-2.2, .5, 1.35), (.6, -.1, .78)), ((-1.35, .85, 1.12), (-.7, .2, .78)), ((-2.0, 1.9, 1.65), (.6, -1.0, .85)), ((1.0, 0, 1.5), (RX, .1, 1.35)), ((.8, -1.0, 1.4), (-RX, -.2, 1.2))]):
-        camera(l, t, 72); scene.render.filepath = f'{A.out}/look{i}.png'; bpy.ops.render.render(write_still=True)
+    VIEWS = [((.55, -.15, 1.15), (1.0, .5, .79)), ((.25, 0, 1.05), (0, .53, .79)), ((.75, .2, .95), (1.02, .53, .79)), ((-1.9, -1.3, 1.3), (-.4, 0, .7))] if A.views == 'table' else None
+    for i, (l, t) in enumerate(VIEWS or [((-2.2, .5, 1.35), (.6, -.1, .78)), ((-1.35, .85, 1.12), (-.7, .2, .78)), ((-2.0, 1.9, 1.65), (.6, -1.0, .85)), ((1.0, 0, 1.5), (RX, .1, 1.35)), ((.8, -1.0, 1.4), (-RX, -.2, 1.2))]):
+        camera(l, t, 45 if VIEWS else 72); scene.render.filepath = f'{A.out}/look{i}.png'; bpy.ops.render.render(write_still=True)
 
 if A.stage in ('env', 'all'):
     camera((0, 0, .885), None, pano=True); scene.render.resolution_x, scene.render.resolution_y = 1024, 512; cy.samples = int(256 * A.quality)
@@ -409,9 +414,11 @@ if A.stage in ('env', 'all'):
     scene.view_settings.view_transform = 'Raw'; scene.view_settings.exposure = 0; scene.render.filepath = f'{A.out}/env.hdr'; bpy.ops.render.render(write_still=True)
 
 if A.stage in ('bake', 'all', 'export'):
-    SIZE = {'shell': 2048, 'props': 2048, 'table': 2048, 'cloth': 1024, 'lamp': 512}; SPP = {'shell': 128, 'props': 128, 'table': 200, 'cloth': 512, 'lamp': 384}
+    SIZE = {'shell': 2048, 'props': 2048, 'table': 2048, 'cloth': 2048, 'lamp': 512}; SPP = {'shell': 128, 'props': 128, 'table': 200, 'cloth': 256, 'lamp': 384}
     for m in bpy.data.materials:                   # the game adds the fine relief itself; baked in, it would only alias
         for n_ in [n_ for n_ in m.node_tree.nodes if n_.type == 'NORMAL_MAP']: m.node_tree.nodes.remove(n_)
+        for n_ in m.node_tree.nodes:               # metal has no diffuse light to bake, so it would come out black
+            if n_.type == 'BSDF_PRINCIPLED': n_.inputs['Metallic'].default_value = 0
     for g in SIZE:
         obs = FINAL.get(g, [])
         if not obs: continue

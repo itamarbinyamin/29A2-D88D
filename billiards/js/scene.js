@@ -99,6 +99,7 @@ export class View {
     const light = {};
     await Promise.all(Object.entries(list.light).map(async ([g, scale]) => { const t = await tex(`light_${g}.webp`, true, T.ClampToEdgeWrapping); if (t) { t.channel = 1; light[g] = { t, scale }; } }));
 
+    this.wear = await tex('wear.webp', false, T.ClampToEdgeWrapping);
     const gl = new T.GLTFLoader(); gl.setMeshoptDecoder(T.MeshoptDecoder);
     const [room, cue] = await Promise.all(['room.glb', 'cue.glb'].map(async n => (await gl.parseAsync(await buf(n), '')).scene));
     this.lampParts = [];
@@ -136,12 +137,13 @@ export class View {
         // and those fade where the baked light says it is dark.
         sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', `
           vec3 lm = texture2D( lightMap, vLightMapUv ).rgb * lightMapIntensity;
-          ${cloth ? 'lm *= texture2D( uShadow, vec2( vWPos.x / 2.08 + 0.5, 0.5 - vWPos.z / 1.09 ) ).rgb;' : ''}
+          ${cloth ? 'lm *= texture2D( uShadow, vec2( vWPos.x / 2.08 + 0.5, 0.5 - vWPos.z / 1.09 ) ).rgb * 1.19;' : ''}
           ${cushion ? 'lm *= ballShade( vWPos, normalize( inverseTransformDirection( geometryNormal, viewMatrix ) ), -1 );' : ''}
+          ${name === 'liner' ? 'lm *= mix( 0.30, 1.0, smoothstep( 0.68, 0.81, vWPos.y ) );' : ''}     // deep in a pocket it is dark
           irradiance += lm;
-          float occ = clamp( dot( lm, vec3( 0.333 ) ) * ${group === 'lamp' ? '0.5' : group === 'table' || cloth ? '0.45' : '2.2'}, 0.03, 1.0 );
-          radiance += roomRadiance( vWPos, normalize( vWPos - cameraPosition ), normalize( inverseTransformDirection( geometryNormal, viewMatrix ) ), material.roughness ) * occ * ${cloth || cushion ? '0.3' : group === 'shell' || group === 'props' ? '0.75' : '1.0'};
-          ${d.m ? 'radiance += lm * 0.13;' : ''}                 // brushed metal also scatters the light around it
+          float occ = clamp( dot( lm, vec3( 0.333 ) ) * ${group === 'lamp' ? '0.5' : group === 'table' || group === 'cloth' ? '0.45' : '2.2'}, 0.03, 1.0 );
+          radiance += roomRadiance( vWPos, normalize( vWPos - cameraPosition ), normalize( inverseTransformDirection( geometryNormal, viewMatrix ) ), material.roughness ) * occ * ${cloth || cushion || name === 'liner' ? '0.3' : group === 'shell' || group === 'props' ? '0.75' : '1.0'};
+          ${d.m ? `radiance += lm * ${name === 'casting' ? '0.03' : '0.13'};` : ''}                 // brushed metal also scatters the light around it
           `);
         sh.fragmentShader = sh.fragmentShader.replace('#include <clearcoat_pars_fragment>', '#include <clearcoat_pars_fragment>\n' + roomLight(group === 'shell' || group === 'props'));
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
@@ -157,7 +159,7 @@ export class View {
         if (cushion) { sh.uniforms.uBalls = this.uBalls; sh.uniforms.uBallCol = this.uBallCol; }
       }
     };
-    m.customProgramCacheKey = () => `${!!lm}|${group}|${cloth}|${cushion}|${!!d.m}`;
+    m.customProgramCacheKey = () => `${!!lm}|${group}|${cloth}|${cushion}|${!!d.m}|${name === 'casting'}|${name === 'liner'}`;
     return m;
   }
 
@@ -207,15 +209,16 @@ export class View {
     this.falling.length = 0;
   }
 
-  // Copy the physics state. dt > 0 also turns each ball by its spin.
-  setBalls(balls, dt = 0) {
+  // Copy the physics state. dt > 0 also turns each ball by its spin. ahead: time since the last physics step.
+  setBalls(balls, dt = 0, ahead = 0) {
     for (let i = 0; i < 16; i++) {
       const b = balls[i], o = this.balls[i], u = this.uBalls.value[i];
       const fall = this.falling.find(f => f.id === i);
       if (!b.on) { if (!fall) o.visible = false; u.w = 0; continue; }
       if (fall) this.falling.splice(this.falling.indexOf(fall), 1);
-      if (!o.visible || o.position.x !== b.x || o.position.z !== -b.y) this.shadowDirty = this.dirty = true;
-      o.visible = true; o.position.set(b.x, BED + R + (b.lift || 0), -b.y); u.set(b.x, BED + R + (b.lift || 0), -b.y, 1);
+      const x = b.x + b.vx * ahead, y = BED + R + b.z, z = -b.y - b.vy * ahead;
+      if (!o.visible || o.position.x !== x || o.position.z !== z || o.position.y !== y) this.shadowDirty = this.dirty = true;
+      o.visible = true; o.position.set(x, y, z); u.set(x, y, z, 1);
       if (dt > 0 && b.moving) this.spin(o, b.wx, b.wz, -b.wy, dt);
     }
   }
@@ -224,9 +227,9 @@ export class View {
     _q.setFromAxisAngle(_v.set(x / w, y / w, z / w), w * dt); o.quaternion.premultiply(_q).normalize(); this.dirty = true;
   }
 
-  // A potted ball: roll over the lip, drop, rattle in the cup.
+  // The physics lets go of a potted ball when its middle is below the cloth. From there it rattles in the cup.
   drop(e) {
-    const p = POCKETS[e.p]; this.falling.push({ id: e.a, x: e.x, y: BED + R, z: -e.y, vx: e.vx, vy: 0, vz: -e.vy, px: p.x, pz: -p.y, r: p.r - R * 0.92, t: 0 });
+    const p = POCKETS[e.p]; this.falling.push({ id: e.a, x: e.x, y: BED + R + e.z, z: -e.y, vx: e.vx, vy: e.vz, vz: -e.vy, px: p.x, pz: -p.y, r: p.r - R, t: 0 });
     this.balls[e.a].visible = true; this.shadowDirty = true;
   }
   stepFalling(dt) {
@@ -251,6 +254,8 @@ export class View {
     this.sScene = new T.Scene(); this.sScene.background = new T.Color(1, 1, 1);
     this.sCam = new T.OrthographicCamera(-1.04, 1.04, 0.545, -0.545, -1, 1);
     const mul = { blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.ZeroFactor, blendDst: T.SrcColorFactor, depthTest: false, depthWrite: false, toneMapped: false };
+    // under the shadows: chalk, burns and the foot spot, from tools/wear.py
+    const worn = new T.Mesh(new T.PlaneGeometry(2.08, 1.09), new T.MeshBasicMaterial({ map: this.wear, depthTest: false, depthWrite: false, toneMapped: false })); worn.renderOrder = -1; this.sScene.add(worn);
     const g = new T.PlaneGeometry(0.36, 0.36);
     this.sQuads = Array.from({ length: 16 }, () => {
       const m = new T.Mesh(g, new T.ShaderMaterial({ ...mul, uniforms: { c: { value: new T.Vector3() } },
@@ -295,9 +300,9 @@ export class View {
 
   makeGuides() {
     const strip = (op, dash) => {
-      const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { len: { value: 1 }, op: { value: op }, dash: { value: dash } },
+      const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { len: { value: 1 }, op: { value: op }, dash: { value: dash }, gold: { value: 0 } },
         vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'varying vec2 u; uniform float len, op, dash; void main(){ float a = 1.0 - smoothstep(0.35, 1.0, abs(u.y * 2.0 - 1.0)); if (dash > 0.0) { float s = fract(u.x * len / dash); a *= smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.52, 0.60, s)); } else a *= 1.0 - smoothstep(0.55, 1.0, u.x); gl_FragColor = vec4(vec3(1.0, 0.98, 0.9) * op, 0.0) * a + vec4(0.0, 0.0, 0.0, op * a); }' }));
+        fragmentShader: 'varying vec2 u; uniform float len, op, dash, gold; void main(){ float a = 1.0 - smoothstep(0.35, 1.0, abs(u.y * 2.0 - 1.0)); if (dash > 0.0) { float s = fract(u.x * len / dash); a *= smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.52, 0.60, s)); } else a *= 1.0 - smoothstep(0.55, 1.0, u.x) * (1.0 - 0.6 * gold); gl_FragColor = vec4(mix(vec3(1.0, 0.98, 0.9), vec3(1.0, 0.76, 0.28), gold) * op, 0.0) * a + vec4(0.0, 0.0, 0.0, op * a); }' }));
       m.rotation.order = 'YXZ'; m.renderOrder = 3; m.visible = false; this.scene.add(m); return m;
     };
     this.lineAim = strip(0.62, 0); this.lineAim.material.uniforms.dash.value = -1; this.lineObj = strip(0.8, 0); this.lineCue = strip(0.45, 0.03);
@@ -317,7 +322,8 @@ export class View {
     this.line(this.lineAim, cueBall.x + dx * R, cueBall.y + dy * R, dx, dy, Math.max(0, hit.t - R * 2), 0.0022);
     this.ghost.visible = true; this.ghost.position.set(hit.gx, BED + 0.0014, -hit.gy); this.ghost.material.color.set(bad ? 0xff5a45 : 0xfff8e6);
     if (hit.ball) {
-      const cut = Math.max(0, dx * hit.nx + dy * hit.ny); this.line(this.lineObj, hit.ball.x + hit.nx * R, hit.ball.y + hit.ny * R, hit.nx, hit.ny, 0.05 + 0.30 * cut);
+      const cut = Math.max(0, dx * hit.nx + dy * hit.ny); this.line(this.lineObj, hit.ball.x + hit.nx * R, hit.ball.y + hit.ny * R, hit.nx, hit.ny, Math.min(0.10 + 0.75 * cut, hit.way - R), hit.drops ? 0.0042 : 0.0028);
+      this.lineObj.material.uniforms.gold.value = hit.drops ? 1 : 0;       // gold: it ends in a pocket
       let tx = dx - hit.nx * cut, ty = dy - hit.ny * cut; const tl = Math.hypot(tx, ty);
       this.line(this.lineCue, hit.gx + tx / (tl || 1) * R, hit.gy + ty / (tl || 1) * R, tx / (tl || 1), ty / (tl || 1), tl > 0.03 ? 0.04 + 0.2 * tl : 0);
     } else this.lineObj.visible = this.lineCue.visible = false;

@@ -112,8 +112,3 @@ save('leather', ramp(tone, [(0, '1c0906'), (.35, '3f1710'), (.6, '63281a'), (1, 
 # Plaster wall paint: roller stipple
 n = 1024; a = noise(n, 1.3, lo=20, hi=260); big = noise(n, 2.6)
 save('plaster', np.ones((n, n, 3)) * (.86 + .018 * big + .012 * a)[..., None], normal(a, .32), .80 + .04 * big)
-
-# Billiard cloth: short directional nap over a tight weave, 6 cm square
-n = 512; u, v = uv(n); w = 64
-tw = np.sin(2 * np.pi * (u + v) * w) * .5 + np.sin(2 * np.pi * (u - v) * w) * .25; nap = noise(n, .7, 5, 1, lo=10); fz = noise(n, .5, lo=30)
-save('cloth', np.ones((n, n, 3)) * np.clip(.86 + .045 * tw + .05 * nap + .035 * fz, 0, 1)[..., None], normal(tw * .6 + nap * .5, .55), .93 + .03 * nap)

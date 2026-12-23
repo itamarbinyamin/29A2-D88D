@@ -14,7 +14,7 @@ for g in ('shell', 'props', 'table', 'cloth', 'lamp'):
     top = float(np.percentile(a[used].max(-1), 99.7)); light[g] = round(top, 5); t = np.clip(a / top, 0, 1)
     s = np.where(t <= .0031308, t * 12.92, 1.055 * t ** (1 / 2.4) - .055); s += np.random.default_rng(0).uniform(-.5, .5, s.shape) / 255 * .8
     Image.fromarray((np.clip(s, 0, 1) * 255 + .5).astype('uint8')).save(f'{out}/light_{g}.webp', quality=90, method=6)
-SIZE = {'brick': (2048, 1024, 512), 'floor': (2048, 1024, 1024), 'wood': (2048, 1024, 512), 'leather': (512, 512, 256), 'plaster': (512, 512, 256), 'cloth': (512, 512, 256), 'maple': (1024, 0, 256), 'chair': (1024, 512, 256), 'dart': (512, 256, 128), 'labels': (1024, 0, 0)}
+SIZE = {'brick': (2048, 1024, 512), 'floor': (2048, 1024, 1024), 'wood': (2048, 1024, 512), 'leather': (512, 512, 256), 'plaster': (512, 512, 256), 'cloth': (1024, 1024, 256), 'sapele': (2048, 512, 256), 'maple': (1024, 0, 256), 'chair': (1024, 512, 256), 'dart': (512, 256, 128), 'labels': (1024, 0, 0)}
 for t in {m['t'] for m in mats.values() if m.get('t')}:
     for k, kind in enumerate('cnr'):
         p = f'{tex}/{t}_{kind}.webp'; n = SIZE.get(t, (4096, 4096, 4096))[k]
@@ -22,6 +22,7 @@ for t in {m['t'] for m in mats.values() if m.get('t')}:
             if os.path.exists(f'{out}/{t}_{kind}.webp'): os.remove(f'{out}/{t}_{kind}.webp')
             continue
         im = Image.open(p).convert('RGB'); im.thumbnail((n, n), Image.LANCZOS); im.save(f'{out}/{t}_{kind}.webp', quality={'c': 82, 'n': 80, 'r': 72}[kind], method=6)
+Image.open(f'{tex}/wear_c.webp').save(f'{out}/wear.webp', quality=82, method=6)
 for n in ('room', 'cue'):
     subprocess.run(shlex.split(gt) + ['meshopt', f'{bake}/{n}.glb', f'{out}/{n}.glb', '--level', 'medium', '--quantize-texcoord', '14', '--quantize-position', '16', '--quantize-normal', '10'], check=True, stdout=subprocess.DEVNULL)
 if os.path.exists(f'{bake}/env.hdr'): shutil.copy(f'{bake}/env.hdr', f'{out}/env.hdr')

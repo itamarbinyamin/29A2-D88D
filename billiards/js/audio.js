@@ -22,6 +22,7 @@ function hiss(f, q, peak, dur, pan = 0, type = 'bandpass') {
 }
 export function click(v, pan = 0) { if (v < .02 || !ready('click', .004)) return; const a = Math.min(1, (v / 4) ** .75), r = .97 + Math.random() * .06; tone(2450 * r, .34 * a, .032, pan); tone(5900 * r, .20 * a, .014, pan); tone(1180 * r, .16 * a, .045, pan); hiss(5200, .8, .30 * a, .008, pan); }
 export function rail(v, pan = 0) { if (v < .08 || !ready('rail', .02)) return; const a = Math.min(1, v / 4); tone(118, .42 * a, .11, pan, 'sine', .7); hiss(420, .9, .34 * a, .05, pan); }
+export function leather(v, pan = 0) { if (!ready('liner', .03)) return; const a = Math.min(1, .15 + v / 5); hiss(520, .7, .45 * a, .06, pan); tone(88, .5 * a, .12, pan, 'sine', .7); }
 export function strike(v) { if (!ready('cue', .05)) return; const a = Math.min(1, .25 + v / 7); hiss(1900, 1.1, .42 * a, .020); tone(760, .26 * a, .035, 0, 'triangle', .8); tone(210, .20 * a, .06); }
 export function pocket(v, pan = 0) { if (!ready('pot', .03)) return; const a = Math.min(1, .4 + v / 4); hiss(700, .7, .3 * a, .07, pan); tone(95, .5 * a, .16, pan, 'sine', .6); setTimeout(() => { if (ctx) { tone(150, .36 * a, .12, pan, 'sine', .7); hiss(300, .8, .3 * a, .09, pan); } }, 110); setTimeout(() => { if (ctx) tone(130, .16 * a, .09, pan, 'sine', .8); }, 250); }
 export function ding(good) { if (!ready('ding', .2)) return; (good ? [523, 659, 784] : [330, 262]).forEach((f, i) => setTimeout(() => ctx && tone(f, .12, .5, 0, 'triangle'), i * 110)); }

@@ -9,6 +9,7 @@ UA = 'Mozilla/5.0 (compatible; asset-fetch/1.0)'
 SCANS = {'brick':   ('brick_wall_001',       '2k', 0,    (.205, .072, .045), 1.05, .86),
          'floor':   ('wood_floor',           '2k', 1,    (.180, .090, .038), 1.35, .42),
          'wood':    ('rosewood_veneer1',     '2k', 1,    (.098, .029, .011), 1.00, .31),
+         'sapele':  ('sapele_veneer',        '2k', 1,    (.118, .034, .013), 2.3, .34),
          'maple':   ('white_maple_veneer',   '1k', 0,    (.640, .420, .200), 1.60, .30),
          'leather': ('brown_leather',        '1k', 0,    (.092, .019, .011), 1.15, .50),
          'plaster': ('painted_plaster_wall', '1k', 0,    (.712, .712, .700), 1.60, .80)}
@@ -29,6 +30,14 @@ for ours, (name, res, turn, mean, contrast, rough) in SCANS.items():
     if turn: x, y = n[..., 0].copy(), n[..., 1].copy(); n[..., 0], n[..., 1] = 1 - y, x      # a quarter turn counter-clockwise turns the slopes too
     save(n, ours + '_n'); r = np.rot90(get('Rough', 'r'), turn); save(r * (rough / r.mean()), ours + '_r')
     print(ours, '<-', name)
+
+# Billiard cloth: a scanned napped fabric without its colour and its large blotches, so that the tile never shows.
+from scipy.ndimage import gaussian_filter
+files = json.load(open(fetch('https://api.polyhaven.com/files/scuba_suede', f'{cache}/scuba_suede.json')))
+get = lambda key, k: np.asarray(Image.open(fetch(files[key]['2k']['jpg']['url'], f'{cache}/scuba_suede_{k}_2k.jpg')).convert('RGB').resize((1024, 1024), Image.LANCZOS), np.float32) / 255
+g = lin(get('Diffuse', 'c')).mean(-1); g = g / gaussian_filter(g, 40, mode='wrap'); g = np.clip(.74 * g ** 2.0 / (g ** 2.0).mean(), 0, 1)
+save(srgb(np.repeat(g[..., None], 3, -1)), 'cloth_c'); n = get('nor_gl', 'n').copy(); n[..., :2] -= n[..., :2].mean((0, 1)) - .5; n[..., :2] = .5 + (n[..., :2] - .5) * 1.8; save(n, 'cloth_n')
+r = get('Rough', 'r'); save(r * (.92 / r.mean()), 'cloth_r'); print('cloth <- scuba_suede')
 
 for name in ('wine_bottles_01', 'bar_chair_round_01', 'dartboard'):
     d = f'{cache}/{name}'; os.makedirs(d + '/textures', exist_ok=True); g = json.load(open(fetch(f'https://api.polyhaven.com/files/{name}', d + '/files.json')))['gltf']['1k']['gltf']; fetch(g['url'], f'{d}/{name}.gltf')
