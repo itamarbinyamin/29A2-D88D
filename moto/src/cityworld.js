@@ -22,8 +22,9 @@ export class CityWorld extends World {
     await step(this._ground); await step(this._slabs); await step(this._buildings); await step(this._ramps); await step(this._furniture); await step(this._greens); await step(this._sea); this.sea.position.y = -1.6; this.sea.rotation.y = 0;
     await this.setTime(time);
   }
+  get envTint() { return [1.16, 1, .84]; }
   setLights() { }
-  onTime(t) { this.scene.environmentIntensity = t.env * (t.night ? 1 : 1.45); this.lampHead.emissiveIntensity = t.night ? 9 : 0; this.lightTint.value.multiplyScalar(t.night ? 1.6 : 1); }
+  onTime(t) { this.scene.environmentIntensity = t.env * (t.night ? 1 : t.el < 20 ? .85 : 1.45); this.lampHead.emissiveIntensity = t.night ? 9 : 0; this.lightTint.value.multiplyScalar(t.night ? 1.6 : 1); }
   // street light falling on the ground, drawn once into a small map (also read by the bikes)
   _lampMap() {
     const c = document.createElement('canvas'); c.width = 1520; c.height = 1160; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.globalCompositeOperation = 'lighter';

@@ -4,9 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF, RAIL_AT, WORLD, START_S, mulberry, fbm, noise, smooth, clamp } from './track.js';
 
 export const TIMES = {
-  day:    { name: 'צהריים', el: 48, sun: 0xfff1dc, sunI: 3.3, env: .62, fog: 0xaebfd6, fogD: .00036, sky: 2.0, tree: [1.12, 1.08, 1.0], exposure: .92, sea: 0x0b3350 },
-  sunset: { name: 'שקיעה', el: 11, sun: 0xffb070, sunI: 3.9, env: .95, fog: 0xc9bfb0, fogD: .00050, sky: 1.5, tree: [1.05, .84, .64], exposure: 1.12, sea: 0x103040 },
-  night:  { name: 'לילה', el: 38, sun: 0xa9c4ff, sunI: .42, env: .42, fog: 0x0e1420, fogD: .00085, sky: .22, tree: [.13, .15, .19], exposure: 1.18, sea: 0x03080f, night: 1 },
+  day:    { name: 'Day', el: 48, sun: 0xfff1dc, sunI: 3.3, env: .62, fog: 0xaebfd6, fogD: .00036, sky: 2.0, tree: [1.12, 1.08, 1.0], exposure: .92, sea: 0x0b3350 },
+  sunset: { name: 'Sunset', el: 11, sun: 0xffb070, sunI: 3.9, env: .95, fog: 0xc9bfb0, fogD: .00050, sky: 1.5, tree: [1.05, .84, .64], exposure: 1.12, sea: 0x103040 },
+  night:  { name: 'Night', el: 38, sun: 0xa9c4ff, sunI: .42, env: .42, fog: 0x0e1420, fogD: .00085, sky: .22, tree: [.13, .15, .19], exposure: 1.18, sea: 0x03080f, night: 1 },
 };
 const SUN_AZ = -.62; // where the sun of the panorama is turned to
 
@@ -38,7 +38,7 @@ export class World {
   async setTime(name) {
     const t = this.timeCfg = TIMES[name] || TIMES.day; this.timeName = name;
     const [env, sky] = await Promise.all([new HDRLoader().loadAsync(this.base + `env_${name}.hdr`), this.tex(`sky_${name}.jpg`, 1, false)]);
-    env.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(this.r); const rt = pm.fromEquirectangular(env); pm.dispose(); env.dispose();
+    if (name === 'sunset' && this.envTint) { const d = env.image.data, h = env.type === THREE.HalfFloatType, F = THREE.DataUtils; for (let i = 0; i < d.length; i += 4) { const c = [0, 1, 2].map(k => h ? F.fromHalfFloat(d[i + k]) : d[i + k]), l = (c[0] + c[1] + c[2]) / 3; for (let k = 0; k < 3; k++) { const v = (c[k] * .45 + l * .55) * this.envTint[k]; d[i + k] = h ? F.toHalfFloat(v) : v; } } } env.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(this.r); const rt = pm.fromEquirectangular(env); pm.dispose(); env.dispose();
     this.scene.environment = rt.texture; this.scene.environmentIntensity = t.env; this.scene.environmentRotation.set(0, this.skyRot = SUN_AZ, 0);
     // panorama sun sits at u=.5975; three maps u = atan2(z,x)/2pi + .5
     const az = (.5975 - .5) * 2 * Math.PI - SUN_AZ, el = t.el * Math.PI / 180;

@@ -11,7 +11,7 @@ export class Input {
   update(dt, v) {
     const k = this.keys, h = (...a) => a.some(c => k.has(c)); let t = this.touch.t, b = this.touch.b, s = this.touch.steer; if (h('ArrowUp', 'KeyW')) t = 1; if (h('ArrowDown', 'KeyS', 'Space')) b = 1; const ks = (h('ArrowRight', 'KeyD') ? 1 : 0) - (h('ArrowLeft', 'KeyA') ? 1 : 0); this.ks = lerp(this.ks || 0, ks, 1 - Math.exp(-dt * (ks ? 4.5 : 9))); if (Math.abs(this.ks) > .02) s = this.ks;
     { const d = this.touch.rt - this.touch.l; this.btn = lerp(this.btn, d, 1 - Math.exp(-dt * (d ? 5 : 10))); if (Math.abs(this.btn) > .02 && !this.touch.steer) s = this.btn; }
-    this.wheelie = this.touch.w || h('ShiftLeft', 'ShiftRight', 'KeyQ') ? 1 : 0; this.stoppie = this.touch.s || h('KeyE') ? 1 : 0; this.rear = this.touch.r || h('KeyX', 'ControlLeft') ? 1 : 0;
+    this.wheelie = this.touch.w || h('ShiftLeft', 'ShiftRight', 'KeyF', 'KeyQ') ? 1 : 0; this.stoppie = this.touch.s || h('KeyE') ? 1 : 0; this.rear = this.touch.r || h('KeyX', 'ControlLeft') ? 1 : 0;
     if (this.opt.steer === 'tilt' && this.tiltOk) { const d = this.tilt * 57.3, a = Math.abs(d); s = Math.sign(d) * clamp((a - 1.8) / 24, 0, 1); }
     for (const g of navigator.getGamepads?.() || []) if (g) { if (Math.abs(g.axes[0]) > .08) s = g.axes[0]; t = Math.max(t, g.buttons[7]?.value || 0); b = Math.max(b, g.buttons[6]?.value || 0); if (g.buttons[0]?.pressed) this.wheelie = 1; if (g.buttons[1]?.pressed) this.stoppie = 1; if (g.buttons[2]?.pressed) this.rear = 1; }
     if (this.wheelie && !b && t < .75) t = .75; // the wheelie button feeds its own throttle
