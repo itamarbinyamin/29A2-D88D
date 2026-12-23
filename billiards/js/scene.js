@@ -1,6 +1,7 @@
 // Everything that is drawn: the baked room, the table, balls, cue, aim lines and the camera.
 import * as T from '../vendor/three.js';
 import { R, HL, HW, POCKETS } from './physics.js';
+import { Sharp } from './sharp.js';
 
 export const BED = 0.79;
 const LAMPS = [-0.62, 0, 0.62], LAMP_Y = 1.738;
@@ -62,7 +63,7 @@ export class View {
     this.uBalls = { value: Array.from({ length: 16 }, () => new T.Vector4()) };
     this.uBallCol = { value: Array.from({ length: 16 }, (_, i) => new T.Color(ballColor(i)).multiplyScalar(i > 8 ? 1 : 1)) };
     for (let i = 9; i < 16; i++) this.uBallCol.value[i].lerp(new T.Color(COLORS[0]), 0.45);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2); this.frameMs = 16; this.resize();
+    this.sharp = new Sharp(window.devicePixelRatio || 1); this.dpr = this.sharp.dpr; this.idle = this.run = 0; this.resize();
   }
 
   resize() {
@@ -73,13 +74,16 @@ export class View {
 
   // onProgress(0..1) by bytes received.
   async load(onProgress = () => {}) {
-    const b = this.base + 'assets/', list = await (await fetch(b + 'files.json')).json();
+    const b = this.base + 'assets/', list = await (await fetch(b + 'files.json', { cache: 'no-cache' })).json();
     let got = 0; const total = Object.values(list.files).reduce((a, c) => a + c, 0), blobs = {};
     await Promise.all(Object.keys(list.files).map(async name => {
-      const res = await fetch(b + name); if (!res.ok) throw new Error(name + ' ' + res.status);
-      const parts = []; const rd = res.body.getReader();
-      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProgress(Math.min(0.97, got / total)); }
-      blobs[name] = new Blob(parts, { type: name.endsWith('.webp') ? 'image/webp' : 'application/octet-stream' });
+      for (const cache of ['default', 'reload']) {        // a size that does not fit is a file kept from an older version: get it again
+        const res = await fetch(b + name, { cache }); if (!res.ok) throw new Error(name + ' ' + res.status);
+        const parts = []; const rd = res.body.getReader();
+        for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProgress(Math.min(0.97, got / total)); }
+        blobs[name] = new Blob(parts, { type: name.endsWith('.webp') ? 'image/webp' : 'application/octet-stream' });
+        if (blobs[name].size === list.files[name]) break;
+      }
     }));
     const max = Math.min(8, this.r.capabilities.getMaxAnisotropy());
     const tex = async (name, srgb, wrap = T.RepeatWrapping) => {
@@ -388,7 +392,12 @@ export class View {
     const k = this.snap ? 1 : 1 - Math.exp(-dt * (this.mode === 'aim' ? 11 : this.mode === 'menu' ? 3 : 4.2)); this.snap = false;
     if (this.camPos.distanceToSquared(this.goalPos) + this.camLook.distanceToSquared(this.goalLook) > 1e-8) { this.camPos.lerp(this.goalPos, k); this.camLook.lerp(this.goalLook, k); this.dirty = true; }
     if (this.falling.length) this.stepFalling(Math.min(dt, 0.03));
-    if (!this.dirty) return false;
+    const fixed = this.auto === false;
+    if (this.dirty) { this.idle = 0; if (!fixed && this.dpr !== this.sharp.dpr) { this.dpr = this.sharp.dpr; this.resize(); } }
+    else {
+      this.run = 0; this.idle += dt; if (fixed || this.idle < 0.25 || this.dpr >= this.sharp.still) return false;
+      this.dpr = this.sharp.still; this.resize();       // nothing moves: draw it once more with all the pixels
+    }
     this.dirty = false;
     this.cam.position.copy(this.camPos); const flat = Math.hypot(this.camPos.x - this.camLook.x, this.camPos.z - this.camLook.z);
     this.cam.up.set(0, 1, 0); if (flat < 0.05) this.cam.up.set(this.cam.aspect > 1 ? 0 : 1, 0, this.cam.aspect > 1 ? -1 : 0);
@@ -401,13 +410,7 @@ export class View {
     const lamps = this.camPos.y < 1.60 || Math.abs(this.camPos.z) > 0.9; for (const o of this.lampParts) o.visible = lamps; for (const o of this.lampGlow) o.visible = lamps;
     if (this.shadowDirty) { this.shadowDirty = false; this.renderShadows(); }
     this.r.render(this.scene, this.cam);
-    // Drop resolution on slow phones, raise it again when there is room.
-    this.frameMs += (Math.min(dt * 1000, 100) - this.frameMs) * 0.06;
-    if (this.auto !== false && t - (this.lastDpr || 0) > 1.5) {
-      const top = Math.min(window.devicePixelRatio || 1, 2);
-      if (this.frameMs > 27 && this.dpr > 0.8) { this.dpr = Math.max(0.8, this.dpr * 0.82); this.lastDpr = t; this.resize(); }
-      else if (this.frameMs < 17.5 && this.dpr < top && !this.maxed) { this.dpr = Math.min(top, this.dpr * 1.12); this.lastDpr = t; this.maxed = this.dpr >= top; this.resize(); }
-    }
+    if (this.idle === 0 && ++this.run > 1 && !fixed) this.sharp.frame(dt * 1000, t);       // dt is the time of the frame before
     return true;
   }
 
