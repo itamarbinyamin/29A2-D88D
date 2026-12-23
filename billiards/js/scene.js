@@ -334,26 +334,11 @@ export class View {
   // ---- aim lines ------------------------------------------------------------------------
 
   makeGuides() {
-    this.guide = new Guide(this.scene, BED + 0.0012);
+    this.guide = new Guide(this.scene, BED);
     this.handRing = new T.Mesh(new T.RingGeometry(R * 1.5, R * 1.75, 56), new T.MeshBasicMaterial({ color: 0xffd58a, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
     this.handRing.rotation.x = -Math.PI / 2; this.handRing.renderOrder = 3; this.scene.add(this.handRing); this.handRing.visible = false;
   }
-  // hit: what trace() found. bad: it is the wrong ball. path: what predict() found, once it is ready.
-  setGuide(cueBall, hit, bad, path) {
-    const g = this.guide; this.dirty = true; g.clear(); if (!cueBall) return;
-    const CREAM = [1, 0.97, 0.88], GOLD = [1, 0.77, 0.26], RED = [1, 0.36, 0.28], ghost = { color: bad ? RED : CREAM, width: 2.2 };
-    g.add([[cueBall.x, cueBall.y], [hit.gx, hit.gy]], { color: CREAM, width: 2.2, skip: R, stop: R }); g.ring(hit.gx, hit.gy, R * 0.98, ghost);
-    if (path) {
-      const { cue, object } = path, draw = (w, from, o) => {
-        w.legs.forEach((l, i) => { if (i >= from) g.add(l, { ...o, skip: i === w.hit ? R : 0, fade: w.end === 'more' && i === w.legs.length - 1 ? 0.6 : 0 }); });
-        const l = w.legs[w.legs.length - 1], q = l[l.length - 1]; if (w.end === 'stop' || w.end === 'ball') g.ring(q[0], q[1], R * 0.98, { color: o.color, width: 1.8, alpha: 0.7 });       // where it comes to rest, or meets another ball
-      };
-      if (cue.hit > 1) { const q = cue.legs[cue.hit][0]; g.ring(q[0], q[1], R * 0.98, ghost); }       // off a cushion first
-      draw(cue, 1, { color: cue.end === 'pot' ? RED : [1, 1, 1], width: 2.4, dash: 0.034 });          // red: the cue ball itself would fall in
-      if (object) draw(object, 0, { color: object.end === 'pot' ? GOLD : CREAM, width: 3.6 });         // gold: it ends in a pocket
-    }
-    g.done();
-  }
+  setGuide(lines, bad) { this.dirty = true; this.guide.set(lines, bad); }
 
   // ---- cue ------------------------------------------------------------------------------
 

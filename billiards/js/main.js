@@ -1,5 +1,5 @@
 // The game itself: menus, turns, touch, and what is sent to friends.
-import { Table, rack, respot, trace, plan, predict, nearestPlace, powerToSpeed, R, HL, HW, HEAD } from './physics.js';
+import { Table, rack, respot, trace, plan, aimLines, nearestPlace, powerToSpeed, R, HL, HW, HEAD } from './physics.js';
 import { newGame, judge, legalTargets, remaining, groupOf } from './rules.js';
 import { think, findPots } from './ai.js';
 import { View, ballColor } from './scene.js';
@@ -50,7 +50,7 @@ function startMatch(mode, seats, seed, breaker = 0) {
 }
 
 function beginTurn(first = false) {
-  const g = S.game; S.phase = 'aim'; S.pull = 0; S.anim = S.path = S.planned = null; S.planAt = 0; S.target = null; S.deadline = S.mode === 'net' ? performance.now() + TURN_SECONDS * 1000 : 0; S.warned = 0;
+  const g = S.game; S.phase = 'aim'; S.pull = 0; S.anim = null; S.target = null; S.deadline = S.mode === 'net' ? performance.now() + TURN_SECONDS * 1000 : 0; S.warned = 0;
   Object.assign(S.aim, { side: 0, vert: 0, power: 0 }); setPower(0);
   const c = table.balls[0];
   if (g.hand) { const [x, y] = nearestPlace(table, c.on && !first ? c.x : HEAD, c.on && !first ? c.y : 0, g.hand === 'kitchen'); Object.assign(c, { on: true, x, y, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, moving: false }); view.setBalls(table.balls); }
@@ -159,13 +159,11 @@ function aimFrame(dt, now) {
   const key = [c.x, c.y, a.dx, a.dy, a.power, a.side, a.vert, S.game.hand, kind].join();
   if (key !== S.drawn || !view.cue.visible) {
     S.drawn = key; const hit = trace(table, a.dx, a.dy), legal = legalTargets(S.game, table.balls);
-    S.guide = [hit, hit.ball && !(S.game.broke ? legal.includes(hit.ball.id) : true)]; view.setGuide(c, ...S.guide, S.path);
+    view.setGuide(aimLines(c, a.dx, a.dy, hit), hit.ball && S.game.broke && !legal.includes(hit.ball.id));
     view.setCue(c, a.dx, a.dy, 0.012 + a.power * 0.20, a.side, a.vert);
     view.handRing.visible = !!S.game.hand && kind !== 'ai'; view.handRing.position.set(c.x, 0.7916, -c.y);
     if (kind === 'me' && S.mode === 'net') sendAim();
   }
-  const t0 = performance.now();                                // play the shot ahead and draw where the balls go; a slow phone does it less often
-  if (key !== S.planned && t0 >= S.planAt) { S.planned = key; S.path = predict(table, plan(table, a, a.power > 0.04 ? a.power : 0.5)); view.setGuide(c, ...S.guide, S.path); S.planAt = t0 + Math.min(80, 2 * (performance.now() - t0)); }
   if (S.mode === 'net' && S.deadline) {
     const left = (S.deadline - now) / 1000, bar = $('p' + S.game.turn).querySelector('.time'); bar.style.transform = `scaleX(${Math.max(0, left / TURN_SECONDS)})`; bar.classList.toggle('low', left < 12);
     if (kind === 'me' && left < 10 && Math.ceil(left) !== S.warned) { S.warned = Math.ceil(left); snd.tick(); }
@@ -298,7 +296,7 @@ async function host(back) {
   const old = back?.code ? back : null; let mine; if (!old) store.set('pool-name', $('name').value.trim()); $('netMsg').textContent = old ? 'פותחים שוב את החדר' : 'פותחים חדר'; $('mk').disabled = true;
   try {
     mine = net = await makeNet(); wire(); await net.create(old?.code); if (net !== mine) return; roster = [{ id: me, name: myName() }]; order = [me];
-    if (!window.claude) { history.replaceState(null, '', '#' + net.code); tab.set('pool-room', { code: net.code }); }
+    if (!window.claude) { history.replaceState(null, '', location.pathname + location.search + '#' + net.code); tab.set('pool-room', { code: net.code }); }
     const l = old?.live; if (l && gOk(l.g) && stOk(l.st) && Array.isArray(l.seats)) { room = { live: true, seats: l.seats, host: me }; order = l.order; roster = [{ id: me, name: myName() }]; Object.assign(S, { mode: 'net', seats: seatList(l.seats).map((x, i) => ({ ...x, name: l.names[i] })), game: l.g, n: l.n, inbox: [], late: null }); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); wake(); checkSeats(); }
     else lobby();
   } catch (e) { if (net !== mine) return; net?.close(); net = null; failed(e); } $('mk').disabled = false;

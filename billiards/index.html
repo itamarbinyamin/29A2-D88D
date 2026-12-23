@@ -8,6 +8,14 @@
 <meta name="theme-color" content="#120a07">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<script>
+// raw.githack.com renews each file at its own time, so after an update it hands out a mix of versions for some minutes.
+// There, every file comes from this one commit (set by tools/release.sh). Anywhere else, from beside this page.
+if (location.hostname === 'raw.githack.com') {
+  document.querySelector('[rel=manifest]').href = new URL('manifest.webmanifest', location.href).href;
+  document.head.appendChild(document.createElement('base')).href = 'https://raw.githack.com/itamarbinyamin/29A2-D88D/33f20fa74e8e184bd34c0401b2555a537e0c84b4/billiards/';
+}
+</script>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="loading">

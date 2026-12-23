@@ -421,37 +421,16 @@ export function plan(table, { dx, dy, side = 0, vert = 0 }, power) {
   return p;
 }
 
-// Plays that shot on a copy of the table and writes down where the cue ball and the first ball it hits go.
-// {cue, object}: legs, one list of points for each stretch between two bounces; end: 'pot', 'stop', 'ball' (it runs
-// into another one) or 'more' (it goes on after `rails` cushions). object is null when no ball is hit.
-const ahead = new Table();
-export function predict(table, p, rails = 2, maxSec = 7) {
-  ahead.balls.forEach((b, i) => Object.assign(b, table.balls[i])); ahead.strike(p.dx, p.dy, powerToSpeed(p.power), p.side, p.vert);
-  const follow = b => ({ b, id: b.id, legs: [[[b.x, b.y]]], rails: 0, end: null, in: false }), cue = follow(ahead.balls[0]); let object = null;
-  const mark = (w, turn) => { const l = w.legs[w.legs.length - 1], q = [w.b.x, w.b.y]; l.push(q); if (turn) w.legs.push([q]); };
-  for (let n = Math.round(maxSec / DT), seen = 0; n-- > 0 && !(cue.end && (!object || object.end));) {
-    ahead.step();
-    for (; seen < ahead.events.length; seen++) {
-      const e = ahead.events[seen];
-      if (e.k === 'ball') {
-        if (!object && e.a === 0) { object = follow(ahead.balls[e.b]); if (!cue.end) mark(cue, true); cue.hit = cue.legs.length - 1; continue; }
-        for (const w of [cue, object]) if (w && !w.end && (e.a === w.id || e.b === w.id)) { mark(w); w.end = 'ball'; }
-      } else for (const w of [cue, object]) if (w && !w.end && e.a === w.id) {
-        if (e.k === 'pot') { w.end = 'pot'; continue; }
-        const x = Math.abs(w.b.x), y = Math.abs(w.b.y);       // the jaws of a pocket do not count as a cushion
-        if (e.k !== 'rail' || !(y > HW - NOSE - 0.004 && x > SIDE && x < HL - CORNER || x > HL - NOSE - 0.004 && y < HW - CORNER)) continue;
-        if (++w.rails >= rails && (w !== cue || object || w.rails > rails)) { mark(w); w.end = 'more'; } else mark(w, true);
-      }
-    }
-    for (const w of [cue, object]) if (w && !w.end) {
-      w.in = w.b.hole >= 0 && (w.in || w.b.z < -0.004);        // how it rattles on its way down is not worth a line
-      const l = w.legs[w.legs.length - 1], q = l[l.length - 1], dx = w.b.x - q[0], dy = w.b.y - q[1];
-      if (!w.in && dx * dx + dy * dy > 0.0002) l.push([w.b.x, w.b.y]);
-      if (!w.b.moving) { mark(w); w.end = 'stop'; }
-    }
-  }
-  for (const w of [cue, object]) if (w) { w.end = w.end || 'more'; delete w.b; delete w.in; }
-  return { cue, object };
+// The lines to draw for an aim, each [x0, y0, x1, y1]: aim, up to where the cue ball touches; object, a short one along
+// which the ball that is hit leaves; cue, a short one for the cue ball, at a right angle to it. The fuller the hit,
+// the longer the first and the shorter the second, as the speed is shared.
+const HINT = 0.17;
+export function aimLines(c, dx, dy, hit) {
+  const aim = [c.x, c.y, hit.gx, hit.gy]; if (!hit.ball) return { aim, object: null, cue: null };
+  const full = Math.max(0, dx * hit.nx + dy * hit.ny), tx = dx - hit.nx * full, ty = dy - hit.ny * full, thin = Math.sqrt(tx * tx + ty * ty);
+  const inside = (p, d, lim) => d > 0 ? (lim - p) / d : d < 0 ? (-lim - p) / d : 9;           // a line stops at the cushion
+  const line = (x, y, ux, uy, len) => { const l = Math.max(0, Math.min(len, inside(x, ux, HL), inside(y, uy, HW))); return l > 0.012 ? [x, y, x + ux * l, y + uy * l] : null; };
+  return { aim, object: line(hit.ball.x, hit.ball.y, hit.nx, hit.ny, Math.max(0.06, HINT * full)), cue: thin > 0.05 ? line(hit.gx, hit.gy, tx / thin, ty / thin, 0.03 + HINT * thin) : null };
 }
 
 export function powerToSpeed(p) { return 0.25 + (MAX_SPEED - 0.25) * p ** 1.7; }

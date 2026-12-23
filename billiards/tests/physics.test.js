@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Table, rack, R, HL, HW, POCKETS, MOUTHS, trace, aimAt, plan, predict, powerToSpeed, canPlace, nearestPlace, respot } from '../js/physics.js';
+import { Table, rack, rng, R, HL, HW, POCKETS, MOUTHS, trace, aimAt, plan, aimLines, powerToSpeed, canPlace, nearestPlace, respot } from '../js/physics.js';
 import { newGame, judge, legalTargets } from '../js/rules.js';
 import { think } from '../js/ai.js';
 
@@ -140,12 +140,12 @@ test('rules', () => {
 });
 
 test('computer players finish whole games', () => {
-  let shots = 0, wins = 0, fouls = 0, ms = 0; const N = 6;
+  let shots = 0, wins = 0, fouls = 0, ms = 0; const N = 6, rnd = rng(1);
   for (let s = 1; s <= N; s++) {
     const t = new Table(); rack(t, s); let g = newGame(s % 2), n = 0;
     while (g.winner === null && n++ < 160) {
       const before = t.balls.filter(b => b.on).map(b => b.id), t0 = performance.now();
-      const shot = drain(think(t, g, g.turn === 0 ? 'hard' : 'easy')); ms += performance.now() - t0; shots++;
+      const shot = drain(think(t, g, g.turn === 0 ? 'hard' : 'easy', rnd)); ms += performance.now() - t0; shots++;
       if (g.hand) { assert.ok(canPlace(t, shot.x, shot.y, g.hand === 'kitchen')); Object.assign(t.balls[0], { on: true, x: shot.x, y: shot.y }); }
       t.strike(shot.dx, shot.dy, powerToSpeed(shot.power), shot.side, shot.vert); t.run();
       const j = judge(g, before, t.events, t.balls); if (j.foul) fouls++; if (j.respot8) respot(t, 8); g = j.game;
@@ -156,23 +156,15 @@ test('computer players finish whole games', () => {
   assert.ok(wins >= N - 2);
 });
 
-test('the drawn lines are the shot itself: every point of them is where the ball really passes', () => {
-  let points = 0, pots = 0, scratches = 0, ends = new Set();
-  for (let s = 1; s < 26; s++) {
-    const t = new Table(); rack(t, s); t.strike(1, s * 0.001, 6); t.run(); if (!t.balls[0].on) continue;
-    for (let k = 0; k < 8; k++) {
-      const a = s + k * 0.7853, before = JSON.stringify(t.balls), p = plan(t, { dx: Math.cos(a), dy: Math.sin(a), side: (k % 3 - 1) * 0.3, vert: (k % 2) * 0.4 - 0.2 }, [0.12, 0.3, 0.5, 0.8, 1][k % 5]), { cue, object } = predict(t, p);
-      assert.equal(JSON.stringify(t.balls), before, 'the real table must not move');
-      const u = t.clone(), went = [new Set([u.balls[0].x + ',' + u.balls[0].y]), new Set(object ? [u.balls[object.id].x + ',' + u.balls[object.id].y] : [])];
-      u.strike(p.dx, p.dy, powerToSpeed(p.power), p.side, p.vert); for (let n = 7000; n-- > 0 && u.moving;) { u.step(); [0, object?.id ?? 0].forEach((id, i) => went[i].add(u.balls[id].x + ',' + u.balls[id].y)); }
-      [cue, object].forEach((w, i) => { if (!w) return; ends.add(w.end); for (const l of w.legs) for (const [x, y] of l) { points++; assert.ok(went[i].has(x + ',' + y)); } if (w.end === 'pot') { i ? pots++ : scratches++; assert.ok(!u.balls[w.id].on); } });
-      const h = u.events.find(e => e.k === 'ball'); if (object) assert.equal(object.id, h.b);
-    }
+test('two short lines show where each ball leaves', () => {
+  for (const [y, side] of [[0.03, 1], [-0.03, -1]]) {
+    const t = only([0, -0.3, 0], [1, 0.1, y]), h = trace(t, 1, 0), { aim, object: o, cue: q } = aimLines(t.balls[0], 1, 0, h), len = l => Math.hypot(l[2] - l[0], l[3] - l[1]);
+    assert.deepEqual(aim, [-0.3, 0, h.gx, h.gy]); assert.deepEqual(q.slice(0, 2), [h.gx, h.gy]); assert.deepEqual(o.slice(0, 2), [0.1, y]);
+    assert.ok(Math.abs((o[2] - o[0]) * (q[2] - q[0]) + (o[3] - o[1]) * (q[3] - q[1])) < 1e-9, 'a right angle'); assert.ok(o[3] * side > 0 && q[3] * side < 0, 'to opposite sides'); assert.ok(len(o) < 0.2 && len(q) < 0.2);
+    const p = plan(t, { dx: 1, dy: 0 }, 0.5); t.strike(p.dx, p.dy, powerToSpeed(0.5)); while (!t.balls[1].moving) t.step(); t.run(0.05);
+    const b = t.balls[1]; assert.ok(Math.abs((b.x - o[0]) * (o[3] - o[1]) - (b.y - o[1]) * (o[2] - o[0])) / len(o) < 0.001, 'the ball rolls along its line');
   }
-  assert.ok(points > 5000 && pots > 0 && scratches > 0, `${points} points, ${pots} pots, ${scratches} scratches`); assert.deepEqual([...ends].sort(), ['ball', 'more', 'pot', 'stop']);
-});
-
-test('a harder shot has longer lines', () => {
-  const t = only([0, -0.3, 0], [1, -0.2, 0.01]), far = power => { const { object } = predict(t, plan(t, { dx: 1, dy: 0 }, power)); return object.legs.flat().reduce((n, q, i, l) => i ? n + Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : 0, 0); };
-  const d = [0.06, 0.1, 0.16, 0.24].map(far); assert.ok(d[0] < d[1] && d[1] < d[2] && d[2] < d[3], d.join());
+  const t = only([0, -0.3, 0], [1, 0.1, 0]); assert.equal(aimLines(t.balls[0], 1, 0, trace(t, 1, 0)).cue, null, 'a full hit: the cue ball has no side to go to');
+  const u = only([0, 0.5, 0], [1, HL - 0.05, 0]); assert.ok(aimLines(u.balls[0], 1, 0, trace(u, 1, 0)).object[2] <= HL);
+  const e = only([0, 0, 0]), l = aimLines(e.balls[0], 0, 1, trace(e, 0, 1)); assert.equal(l.object, null); assert.equal(l.cue, null);
 });
