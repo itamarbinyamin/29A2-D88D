@@ -44,6 +44,7 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 - `world.js`: rendering of terrain, road, trees, sea, sky and props
 - `physics.js`: motorcycle dynamics, crashes and computer riders
 - `bike.js`: bike and rider models, rider posing
+- `motion.js`: suspension at each wheel and the spring-driven rider body, worked out from the bike's motion so friends and rivals move the same way
 - `net.js`, `audio.js`, `input.js`, `main.js`: rooms, synthesised sound, controls, game flow and UI
 
 ## Assets

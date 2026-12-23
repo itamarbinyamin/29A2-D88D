@@ -72,8 +72,8 @@ export class BikeSim {
     const gd = this.assist ? map.guide(L, this.yaw, vv, this) : null; if (gd) { const settle = clamp((gd.dh * 2.6 - gd.lat * .035) * smooth(3, 14, vv), -.5, .5); target += this.assist * (clamp(gd.ff, -.88, .88) * (u * gd.ff < 0 ? .4 : 1) + settle * (1 - Math.abs(u) * .8)) * (gd.k ?? 1); }
     target = clamp(target, -maxLean, maxLean); const w0 = lerp(8.4, 5.4, smooth(15, 75, vv)) * Math.sqrt(S.turn) * (this.air ? .25 : 1); this.leanV += ((target - this.lean) * w0 * w0 - this.leanV * 2 * w0 * .92) * dt; this.leanV = clamp(this.leanV, -3.6, 3.6); this.lean += this.leanV * dt;
     // rear brake breaks the back wheel loose
-    const dT = br && !this.air && this.v > 6 && Math.abs(this.wheelie) < .1 ? (Math.abs(u) > .12 ? Math.sign(u) * (.30 + .42 * Math.abs(u)) : this.drift * .97) : 0; this.drift = lerp(this.drift, dT, e(dT ? 3.6 : 4.2)); if (Math.abs(this.drift) < .002) this.drift = 0; if (Math.abs(this.drift) > .1) this.slip = Math.max(this.slip, Math.abs(this.drift) * 1.5);
-    if (!this.air && this.burn < .3) { const yr = G * Math.tan(clamp(this.lean, -1.08, 1.08)) / vv + this.drift * 1.15 * smooth(4, 12, vv) * lerp(1, .55, smooth(20, 45, vv)); this.yaw += yr * dt; this.steer = lerp(this.steer, clamp(1.75 * yr / Math.max(vv, 2.2) - this.leanV * .035 - this.drift * .9, -.55, .55), e(14)); } else if (this.burn > .3) this.steer = lerp(this.steer, u * .4, e(8));
+    const dT = br && !this.air && this.v > 6 && Math.abs(this.wheelie) < .1 ? (Math.abs(u) > .12 ? Math.sign(u) * (.30 + .42 * Math.abs(u)) : this.drift * .97) : this.slide && this.slip > .04 && this.thr > .6 && Math.abs(this.lean) > .3 && !this.air ? Math.sign(this.lean) * Math.min(.13, .03 + this.slip * .3) : 0; this.drift = lerp(this.drift, dT, e(dT ? 3.6 : 4.2)); if (Math.abs(this.drift) < .002) this.drift = 0; if (Math.abs(this.drift) > .1) this.slip = Math.max(this.slip, Math.abs(this.drift) * 1.5);
+    if (!this.air && this.burn < .3) { const yr = G * Math.tan(clamp(this.lean, -1.08, 1.08)) / vv + this.drift * 1.15 * smooth(4, 12, vv) * lerp(1, .55, smooth(20, 45, vv)); this.yaw += yr * dt; this.steer = lerp(this.steer, clamp(1.75 * yr / Math.max(vv, 2.2) - this.leanV * lerp(.035, .062, smooth(8, 22, vv)) - this.drift * .9, -.55, .55), e(14)); } else if (this.burn > .3) this.steer = lerp(this.steer, u * .4, e(8));
     if (off > .7 && Math.abs(this.lean) > .62 && vv > 17) this.skid += dt * 2.4; else this.skid = Math.max(0, this.skid - dt * 2); if (this.skid > .55) return this._wipe('low', 0);
 
     // --- integrate ---
@@ -88,7 +88,7 @@ export class BikeSim {
 
     // --- suspension ---
     if (!this.air) this.gpitch = lerp(this.gpitch, slope, e(22)); const bumps = (noise(this.x * .9, this.z * .9) - .5) * (off + .05) * smooth(2, 18, this.v); const dv = clamp(-this.acc / G, -1, 1.05); this.diveV += ((dv * .05 + bumps * .07 - this.dive) * 210 - this.diveV * 17) * dt; this.dive += this.diveV * dt;
-    this.pitch = this.gpitch + this.wheelie - this.dive * (1 - one); this.wheelR += (this.burn > .3 ? 26 : this.v + this.slip * 6 * this.thr) / S.wr * dt; this.wheelF += (this.wheelie > .03 ? this.v * .97 : this.v) / .3 * dt;
+    this.pitch = this.gpitch + this.wheelie; this.wheelR += (this.burn > .3 ? 26 : this.v + this.slip * 6 * this.thr) / S.wr * dt; this.wheelF += (this.wheelie > .03 ? this.v * .97 : this.v) / .3 * dt;
     if (gy < map.sea) return this._wipe('water', 0);
   }
 
