@@ -1,0 +1,31 @@
+"""Turns the raw bake into small files for the phone, in assets/.
+Usage: python pack.py BAKE_DIR TEX_DIR ASSETS_DIR GLTF_TRANSFORM_COMMAND"""
+import sys, os, json, subprocess, shutil, shlex
+import numpy as np
+from PIL import Image
+import pyoidn
+bake, tex, out, gt = sys.argv[1:5]; os.makedirs(out, exist_ok=True)
+mats = json.load(open(f'{bake}/materials.json')); light = {}
+for g in ('shell', 'props', 'table', 'cloth', 'lamp'):
+    p = f'{bake}/light_{g}.npy'
+    if not os.path.exists(p): continue
+    a = np.ascontiguousarray(np.load(p).astype(np.float32)); used = a.max(-1) > 0
+    a = np.asarray(pyoidn.denoise(a, hdr=True, filter_type=pyoidn.OIDN_FILTER_TYPE_RT_LIGHTMAP))
+    top = float(np.percentile(a[used].max(-1), 99.7)); light[g] = round(top, 5); t = np.clip(a / top, 0, 1)
+    s = np.where(t <= .0031308, t * 12.92, 1.055 * t ** (1 / 2.4) - .055); s += np.random.default_rng(0).uniform(-.5, .5, s.shape) / 255 * .8
+    Image.fromarray((np.clip(s, 0, 1) * 255 + .5).astype('uint8')).save(f'{out}/light_{g}.webp', quality=90, method=6)
+SIZE = {'brick': (1536, 1024, 512), 'floor': (2048, 1024, 1024), 'wood': (1024, 512, 512), 'leather': (512, 512, 256), 'plaster': (512, 512, 256), 'cloth': (512, 512, 256), 'maple': (512, 0, 0)}
+for t in {m['t'] for m in mats.values() if m.get('t')}:
+    for k, kind in enumerate('cnr'):
+        p = f'{tex}/{t}_{kind}.webp'; n = SIZE.get(t, (4096, 4096, 4096))[k]
+        if not os.path.exists(p) or n == 0:
+            if os.path.exists(f'{out}/{t}_{kind}.webp'): os.remove(f'{out}/{t}_{kind}.webp')
+            continue
+        im = Image.open(p).convert('RGB'); im.thumbnail((n, n), Image.LANCZOS); im.save(f'{out}/{t}_{kind}.webp', quality={'c': 82, 'n': 80, 'r': 72}[kind], method=6)
+for n in ('room', 'cue'):
+    subprocess.run(shlex.split(gt) + ['meshopt', f'{bake}/{n}.glb', f'{out}/{n}.glb', '--level', 'medium', '--quantize-texcoord', '14', '--quantize-position', '16', '--quantize-normal', '10'], check=True, stdout=subprocess.DEVNULL)
+if os.path.exists(f'{bake}/env.hdr'): shutil.copy(f'{bake}/env.hdr', f'{out}/env.hdr')
+files = {f: os.path.getsize(f'{out}/{f}') for f in sorted(os.listdir(out)) if f.endswith(('.webp', '.glb', '.hdr'))}
+json.dump({'materials': mats, 'light': light, 'files': files}, open(f'{out}/files.json', 'w'), indent=1)
+print(json.dumps(light), sum(files.values()) // 1024, 'KB')
+for f, s in files.items(): print(f'{s // 1024:6} {f}')
