@@ -14,6 +14,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#120a07;color:var(--bo
 [hidden]{display:none!important}
 canvas#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;transition:opacity .9s}
 .loading canvas#view{opacity:0}
+#edge{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 62% at 50% 52%,transparent 58%,rgba(4,2,1,.42) 100%)}
 button{font:500 17px/1.2 Rubik,Arial,sans-serif;color:var(--walnut);background:var(--brass);border:0;border-radius:12px;min-height:48px;padding:10px 20px;cursor:pointer;touch-action:manipulation}
 button:active{filter:brightness(.88)}button:disabled{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--bone);outline-offset:2px}

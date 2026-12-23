@@ -364,7 +364,9 @@ export function respot(table, id) {
 
 // First thing the cue ball meets: {t, ball?, gx, gy (cue-ball centre), nx, ny (object-ball line)}.
 export function trace(table, dx, dy, from = table.balls[0], skip = 0) {
-  let best = { t: 10, ball: null };
+  // Never past the wood, even where a line slips between a cushion's end and the hole.
+  const far = (p, d, lim) => d ? Math.max(0, (d > 0 ? lim - p : lim + p) / Math.abs(d)) : 10;
+  let best = { t: Math.min(10, far(from.x, dx, HL + 0.035), far(from.y, dy, HW + 0.035)), ball: null };
   for (const b of table.balls) {
     if (!b.on || b.id === skip || b === from) continue;
     const ex = b.x - from.x, ey = b.y - from.y, p = ex * dx + ey * dy;

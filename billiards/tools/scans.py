@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 cache, tex, suez = sys.argv[1:4]; os.makedirs(cache, exist_ok=True)
 UA = 'Mozilla/5.0 (compatible; asset-fetch/1.0)'
 #        our name   Poly Haven asset         size  turn  mean colour (linear) to land on, contrast, mean roughness
-SCANS = {'brick':   ('brick_wall_001',       '2k', 0,    (.205, .072, .045), 1.05, .86),
+SCANS = {'brick':   ('red_brick_03',         '2k', 0,    (.150, .052, .032), 1.35, .84),
          'floor':   ('wood_floor',           '2k', 1,    (.180, .090, .038), 1.35, .42),
          'wood':    ('rosewood_veneer1',     '2k', 1,    (.098, .029, .011), 1.00, .31),
          'sapele':  ('sapele_veneer',        '2k', 1,    (.118, .034, .013), 2.3, .34),
@@ -35,24 +35,29 @@ for ours, (name, res, turn, mean, contrast, rough) in SCANS.items():
 from scipy.ndimage import gaussian_filter
 files = json.load(open(fetch('https://api.polyhaven.com/files/scuba_suede', f'{cache}/scuba_suede.json')))
 get = lambda key, k: np.asarray(Image.open(fetch(files[key]['2k']['jpg']['url'], f'{cache}/scuba_suede_{k}_2k.jpg')).convert('RGB').resize((1024, 1024), Image.LANCZOS), np.float32) / 255
-g = lin(get('Diffuse', 'c')).mean(-1); g = g / gaussian_filter(g, 40, mode='wrap'); g = np.clip(.74 * g ** 2.0 / (g ** 2.0).mean(), 0, 1)
-save(srgb(np.repeat(g[..., None], 3, -1)), 'cloth_c'); n = get('nor_gl', 'n').copy(); n[..., :2] -= n[..., :2].mean((0, 1)) - .5; n[..., :2] = .5 + (n[..., :2] - .5) * 1.8; save(n, 'cloth_n')
+g = lin(get('Diffuse', 'c')).mean(-1); g = g / gaussian_filter(g, 40, mode='wrap'); g = np.clip(.74 * g ** .9 / (g ** .9).mean(), 0, 1)
+save(srgb(np.repeat(g[..., None], 3, -1)), 'cloth_c'); n = get('nor_gl', 'n').copy(); n[..., :2] -= n[..., :2].mean((0, 1)) - .5; n[..., :2] = .5 + (n[..., :2] - .5) * .8; save(n, 'cloth_n')
 r = get('Rough', 'r'); save(r * (.92 / r.mean()), 'cloth_r'); print('cloth <- scuba_suede')
 
-for name in ('wine_bottles_01', 'bar_chair_round_01', 'dartboard'):
+for name in ('dartboard',):
     d = f'{cache}/{name}'; os.makedirs(d + '/textures', exist_ok=True); g = json.load(open(fetch(f'https://api.polyhaven.com/files/{name}', d + '/files.json')))['gltf']['1k']['gltf']; fetch(g['url'], f'{d}/{name}.gltf')
     for path, f in g['include'].items():
         assert '..' not in path and not path.startswith('/'); fetch(f['url'], f'{d}/{path}')
-for ours, name in (('chair', 'bar_chair_round_01'), ('dart', 'dartboard')):
+for ours, name in (('dart', 'dartboard'),):
     for k, kind in (('c', 'diff'), ('n', 'nor_gl'), ('r', 'arm')): Image.open(f'{cache}/{name}/textures/{name}_{kind}_1k.jpg').convert('RGB').save(f'{tex}/{ours}_{k}.webp', quality=95)
 
-# One sheet of bottle labels: four from the scanned bottles, four of the house.
-sheet = Image.new('RGB', (2048, 1024)); C = 512
-for i, n in enumerate(('clearwater_crystals_01', 'ftero_vinea_02', 'ftero_vinea_01', 'intertwine_01')):
-    sheet.paste(Image.open(f'{cache}/wine_bottles_01/textures/wine_bottles_01_label_{n}_diff_1k.jpg').convert('RGB').resize((C, C), Image.LANCZOS), (i * C, 0))
-for i, (word, year, paper, ink, band) in enumerate((('ערק', '1948', '#e9dfc4', '#1d3a63', '#b5342a'), ('ויסקי', '12', '#191410', '#e2b457', '#7a4a18'), ('רום', '1865', '#8f1f16', '#f3e3bd', '#1b1210'), ('וודקה', '40%', '#d9e4dc', '#1f4a3b', '#c69a3c'))):
-    im = Image.new('RGB', (C, C), paper); d = ImageDraw.Draw(im); f = lambda s: ImageFont.truetype(suez, s)
-    d.rectangle((22, 22, C - 23, C - 23), outline=ink, width=6); d.rectangle((36, 36, C - 37, C - 37), outline=ink, width=2)
-    d.rectangle((0, 330, C, 404), fill=band); d.text((C / 2, 205), word, font=f(150), fill=ink, anchor='mm'); d.text((C / 2, 366), 'בית הביליארד', font=f(46), fill=paper, anchor='mm')
-    d.ellipse((C / 2 - 34, 52, C / 2 + 34, 120), fill=ink); d.text((C / 2, 452), year, font=ImageFont.load_default(44), fill=ink, anchor='mm'); sheet.paste(im, (i * C, C))
-sheet.save(f'{tex}/labels_c.webp', quality=92)
+# One sheet of labels for the bottles of the house, 4 x 2.
+C = 512; sheet = Image.new('RGB', (C * 4, C * 2)); F = lambda size: ImageFont.truetype(suez, size)
+LABELS = (('ערק', '1948', '#e9dfc4', '#1d3a63', '#b5342a'), ('ויסקי', '12', '#191410', '#e2b457', '#7a4a18'), ('רום', '1865', '#8f1f16', '#f3e3bd', '#1b1210'), ('וודקה', '40%', '#d9e4dc', '#1f4a3b', '#c69a3c'),
+          ('כרמים', '2019', '#efe6d0', '#5a1420', '#5a1420'), ('גליל', '2021', '#f1ece0', '#2b2a28', '#8a7440'), ('ברנדי', 'XO', '#23160e', '#d9a24a', '#5f2413'), ('ליקר', '28', '#dfe6ea', '#20324a', '#4f7a78'))
+for i, (word, year, paper, ink, band) in enumerate(LABELS):
+    im = Image.new('RGB', (C, C), paper); d = ImageDraw.Draw(im); wine = i in (4, 5); mid = C / 2
+    d.rectangle((18, 18, C - 19, C - 19), outline=ink, width=5); d.rectangle((32, 32, C - 33, C - 33), outline=ink, width=2)
+    if wine:                                       # a hill with rows of vines
+        for k in range(9): d.line([(mid + (k - 4) * 14, 92), (mid + (k - 4) * 44, 190)], fill=ink, width=4)
+        d.arc((mid - 190, 74, mid + 190, 330), 205, 335, fill=ink, width=6); d.text((mid, 262), word, font=F(124), fill=ink, anchor='mm'); d.rectangle((mid - 120, 336, mid + 120, 340), fill=band); d.text((mid, 380), 'יין אדום יבש', font=F(46), fill=ink, anchor='mm'); d.text((mid, 442), year, font=ImageFont.load_default(46), fill=band, anchor='mm')
+    else:
+        d.rectangle((0, 330, C, 404), fill=band); d.text((mid, 205), word, font=F(150), fill=ink, anchor='mm'); d.text((mid, 366), 'בית הביליארד', font=F(46), fill=ink if i in (1, 2, 6) else paper, anchor='mm')
+        d.ellipse((mid - 34, 52, mid + 34, 120), fill=ink); d.text((mid, 452), year, font=ImageFont.load_default(44), fill=ink, anchor='mm')
+    sheet.paste(im, (i % 4 * C, i // 4 * C))
+sheet.save(f'{tex}/labels_c.webp', quality=95)

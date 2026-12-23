@@ -22,6 +22,6 @@ for _ in range(230):                               # specks that fell off the cu
 for _ in range(16): mark(rng.normal(-.50, .22), rng.uniform(-.44, .44), rng.uniform(.010, .028), rng.uniform(.004, .010), rng.uniform(0, 3), rng.uniform(.025, .055), chalk, 1.0)
 for _ in range(34): mark(.495 + rng.normal(0, .075), rng.normal(0, .05), rng.uniform(.0014, .004), .0011, rng.normal(0, .5), rng.uniform(.05, .13))      # burns where the rack stands
 for _ in range(9): mark(-.495 + rng.normal(0, .02), rng.normal(0, .02), rng.uniform(.004, .012), .0012, rng.normal(0, .12), rng.uniform(.05, .10))
-d = np.hypot(X - .495, Y); spot = np.clip((.0062 - d) / .0008, 0, 1) * (.86 + .10 * np.clip(blur(1.4), -1, 1)); im = im * (1 - spot[..., None]) + .10 * spot[..., None]
+d = np.hypot(X - .495, Y); spot = np.clip((.0055 - d) / .0008, 0, 1) * (.86 + .10 * np.clip(blur(1.4), -1, 1)); im = im * (1 - spot[..., None]) + .42 * spot[..., None]
 im = np.clip(im * BASE, 0, 1)
 Image.fromarray((im * 255 + rng.random(im.shape)).clip(0, 255).astype('uint8')).save(f'{sys.argv[1]}/wear_c.webp', quality=90)

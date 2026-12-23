@@ -21,20 +21,20 @@ RX, RY, RZ = 3.4, 2.7, 2.85                       # room half length, half width
 # --- materials: name -> texture set, metres per tile, tint, roughness factor, metal, emission ------------
 M = {
     'floor':      dict(t='floor', s=1.75, c=(.62, .56, .52), r=1.0),
-    'brick':      dict(t='brick', s=1.9, c=(.62, .55, .52), r=1.0),
+    'brick':      dict(t='brick', s=1.12, c=(.70, .62, .58), r=1.0),
     'plaster':    dict(t='plaster', s=2.0, c=(.055, .115, .10), r=.9),
     'ceiling':    dict(t='plaster', s=2.0, c=(.10, .085, .075), r=1.0),
-    'panel':      dict(t='wood', s=1.9, c=(.42, .34, .30), r=1.25),
+    'panel':      dict(t='wood', s=1.9, c=(.55, .45, .40), r=1.15),
     'wood':       dict(t='wood', s=1.5, c=(1.0, .88, .80), r=.8),
     'woodbody':   dict(t='sapele', s=.8, c=(.50, .37, .30), r=.8),
     'maple':      dict(t='maple', s=0.5, c=(1, 1, 1), r=.8),
     'leather':    dict(t='leather', s=0.4, c=(.9, .82, .8), r=1.0),
-    'rail':       dict(t='sapele', s=.62, c=(.50, .37, .30), r=.60),
-    'casting':    dict(c=(.36, .17, .040), r=.27, m=1.0),
-    'cloth':      dict(t='cloth', s=.285, c=(.006, .092, .042), r=1.0),
-    'cushion':    dict(t='cloth', s=.285, c=(.006, .092, .042), r=1.0),
+    'rail':       dict(t='sapele', s=.62, c=(.50, .37, .30), r=.45),
+    'casting':    dict(c=(.83, .58, .26), r=.20, m=1.0),
+    'cloth':      dict(t='cloth', s=.285, c=(.0045, .064, .036), r=1.0),
+    'cushion':    dict(t='cloth', s=.285, c=(.0045, .064, .036), r=1.0),
     'brass':      dict(c=(.78, .53, .24), r=.28, m=1.0),
-    'blackmetal': dict(c=(.030, .028, .026), r=.42, m=.6),
+    'blackmetal': dict(c=(.022, .021, .020), r=.38),
     'steel':      dict(c=(.62, .61, .59), r=.25, m=1.0),
     'rubber':     dict(c=(.022, .019, .017), r=.72),
     'pearl':      dict(c=(.86, .83, .76), r=.18),
@@ -46,19 +46,18 @@ M = {
     'glassdark':  dict(c=(.012, .016, .010), r=.06),
     'glassclear': dict(c=(.10, .13, .13), r=.05),
     'label':      dict(c=(.62, .53, .37), r=.8),
-    'labelred':   dict(c=(.36, .035, .022), r=.7),
+    'labelred':   dict(c=(.17, .012, .010), r=.35),
     'labeldark':  dict(c=(.035, .035, .040), r=.6),
     'shade':      dict(c=(.010, .060, .042), r=.16),
     'enamel':     dict(c=(.82, .80, .74), r=.30),
     'liner':      dict(t='leather', s=0.16, c=(.26, .20, .17), r=1.0),
-    'labels':     dict(t='labels', uv=True, c=(.86, .80, .68), r=.62),
-    'chair':      dict(t='chair', uv=True, c=(1.5, 1.35, 1.25), r=.85),
+    'labels':     dict(t='labels', uv=True, c=(.80, .77, .70), r=.55),
     'dart':       dict(t='dart', uv=True, c=(1, 1, 1), r=1.0),
     'poster':     dict(t='posters', uv=True, c=(1, 1, 1), r=.55),
-    'city':       dict(t='city', uv=True, c=(1, 1, 1), r=1, e=1.1),
+    'city':       dict(t='city', uv=True, c=(1, 1, 1), r=1, e=1.15),
     'bulb':       dict(c=(1, .80, .55), e=14.0),
     'strip':      dict(c=(1, .62, .30), e=9.0),
-    'neonred':    dict(c=(1, .10, .055), e=16.0),
+    'neonred':    dict(c=(1, .10, .055), e=11.0),
     'neonblue':   dict(c=(.10, .55, 1), e=12.0),
 }
 NOLIGHT = {k for k, v in M.items() if 'e' in v}    # drawn at full brightness, no light atlas
@@ -171,7 +170,7 @@ wainscot('x', RY, -RX, RX, -1); wainscot('y', -RX, -RY, RY, 1); wainscot('x', -R
 for y, s in ((RY, -1), (-RY, 1)): box(-RX, min(y, y + s * .05), RZ - .10, RX, max(y, y + s * .05), RZ, 'panel', 'shell', bevel=.015)
 
 # window: the night outside, frame, bars, sill
-quad([(WX1, RY + .10, WZ0), (WX0, RY + .10, WZ0), (WX0, RY + .10, WZ1), (WX1, RY + .10, WZ1)], 'city', 'glow', [(1, 0), (0, 0), (0, 1), (1, 1)])
+quad([(WX1, RY + .10, WZ0), (WX0, RY + .10, WZ0), (WX0, RY + .10, WZ1), (WX1, RY + .10, WZ1)], 'city', 'glow', [(.86, 0), (.14, 0), (.14, .74), (.86, .74)])
 f = .055
 for z in (WZ0, WZ1 - f): box(WX0, RY - .03, z, WX1, RY + .10, z + f, 'panel', 'props')
 for x in np.linspace(WX0, WX1 - f, 4): box(x, RY - .03, WZ0, x + f, RY + .10, WZ1, 'panel', 'props')
@@ -203,39 +202,36 @@ def place(me, mat, at, angle=50, group='props'):
     me = me.copy(); me.materials.clear(); me.materials.append(MAT[mat]); o = bpy.data.objects.new(mat, me); col.objects.link(o); o.matrix_world = at
     for p in me.polygons: p.use_smooth = True
     o['mat'] = mat; o['angle'] = angle; o['grain'] = -1; OBJ.append((o, group)); return o
-def label_cell(me, k):                             # squeeze a label's own 0..1 into its place in the 4 x 2 sheet
-    for l in me.uv_layers[0].data: u = [min(.995, max(.005, v)) for v in l.uv]; l.uv = ((k % 4 + u[0]) / 4, (1 - k // 4 + u[1]) / 2)
-WINE = []
-for k, kind in enumerate(('alsace', 'bordeaux', 'champagne', 'burgundy')):
-    p = list(scan('wine_bottles_01', 'wine_bottles_01_' + kind, [300, 110, 1, 70], ('glass', 'seal', 'clearwater', 'vinea', 'intertwine')).values()); label_cell(p[2], (0, 1, 2, 3)[k]); WINE.append(p)
-
 # back bar, at +X
-def wine(x, y, z):
-    k = random.randrange(4); at = Matrix.Translation((x, y, z)) @ Matrix.Rotation(-math.pi / 2 + random.uniform(-.3, .3), 4, 'Z'); g, cork, lab = WINE[k]
-    place(g, random.choice([['glassamber', 'glassclear'], ['glassgreen', 'glassdark'], ['glassgreen', 'glassdark'], ['glassdark', 'glassamber']][k]), at); place(cork, random.choice(['black', 'labelred', 'labeldark', 'brass']), at); place(lab, 'labels', at)
-def bottle(x, y, z, kind):
-    H = random.uniform(.27, .34); r = random.uniform(.034, .043); g = random.choice(['glassamber', 'glassamber', 'glassgreen', 'glassclear', 'glassclear'])
-    nk = random.uniform(.013, .016); sh = random.uniform(.56, .68) * H
-    if kind == 1: r *= 1.15; H *= .82; sh = .62 * H
-    lathe([(0, 0), (r * .92, 0), (r, .008), (r, sh), (r * .72, sh + .045), (nk, sh + .075), (nk, H - .02), (nk * 1.25, H - .018), (nk * 1.25, H), (0, H)], g, 'props', 14, loc=(x, y, z), angle=50)
-    n = 12; k = 4 + random.randrange(4); a0 = math.pi + random.uniform(-.35, .35); half = 1.15; q = r + .0008; bm = bmesh.new(); uv = bm.loops.layers.uv.new('UVMap')    # a paper label round the front
-    ring = [[bm.verts.new((q * math.cos(a0 + (i / n * 2 - 1) * half), q * math.sin(a0 + (i / n * 2 - 1) * half), h)) for h in (sh * .16, sh * .86)] for i in range(n + 1)]
+# kind: glass, height, body radius, neck radius, height of the shoulder, length of the shoulder, how round it is, cap, labels
+BOTTLES = [(('glassgreen', 'glassdark', 'glassgreen'), .302, .0375, .0140, .195, .030, .55, ('black', 'labelred', 'labeldark'), (4, 5)),       # Bordeaux
+           (('glassgreen', 'glassdark', 'glassamber'), .298, .0410, .0140, .135, .100, .95, ('black', 'labelred', 'brass'), (4, 5)),           # Burgundy
+           (('glassamber', 'glassamber', 'glassclear'), .262, .0430, .0150, .165, .040, .50, ('black', 'brass', 'wood'), (1, 6)),              # whisky
+           (('glassclear', 'glassclear', 'glassgreen'), .305, .0385, .0145, .205, .045, .60, ('steel', 'brass', 'black'), (0, 3, 7)),          # arak, vodka, gin
+           (('glassamber', 'glassdark', 'glassamber'), .285, .0400, .0150, .175, .060, .80, ('brass', 'black', 'labelred'), (2, 6))]           # rum, brandy
+def bottle(x, y, z):
+    glass, H, r, nk, sh, sl, soft, caps, labs = random.choice(BOTTLES); g = random.choice(glass); f = random.uniform(.96, 1.05); H, r, sh, sl = H * f, r * random.uniform(.97, 1.03), sh * f, sl * f; N = 18
+    prof = [(0, .004), (r * .80, 0), (r * .94, .0012), (r, .006), (r, sh)]
+    for t in (.12, .28, .46, .64, .82, 1): e = t * t * (3 - 2 * t); q = soft * e + (1 - soft) * (1 - math.sqrt(max(0, 1 - t * t))); prof.append((r + (nk - r) * q, sh + sl * t))
+    lathe(prof + [(nk * .96, H - .030), (nk * .96, H - .022)], g, 'props', N, loc=(x, y, z), angle=62)
+    cap = random.choice(caps); c0 = H - (.056 if cap in ('labelred', 'labeldark') else .024); lathe([(nk * 1.02, c0), (nk * 1.10, c0 + .001), (nk * 1.10, H - .003), (nk * .96, H), (0, H)], cap, 'props', N, loc=(x, y, z), angle=50)
+    n = 12; k = random.choice(labs); a0 = math.pi + random.uniform(-.28, .28); hh = (sh - .010) * .84; half = min(1.45, hh / r / 2 * 1.02); hh = half * 2 * r / 1.02; z0 = .010 + (sh - .010 - hh) * .45; q = r + .0009; bm = bmesh.new(); uv = bm.loops.layers.uv.new('UVMap')    # a paper label round the front
+    ring = [[bm.verts.new((q * math.cos(a0 + (i / n * 2 - 1) * half), q * math.sin(a0 + (i / n * 2 - 1) * half), h)) for h in (z0, z0 + hh)] for i in range(n + 1)]
     for i in range(n):
         f = bm.faces.new([ring[i][0], ring[i + 1][0], ring[i + 1][1], ring[i][1]])
         for lp, (u, v) in zip(f.loops, ((i, 0), (i + 1, 0), (i + 1, 1), (i, 1))): lp[uv].uv = ((k % 4 + .01 + .98 * u / n) / 4, (1 - k // 4 + .01 + .98 * v) / 2)
     finish(bm, 'labels', 'props', loc=(x, y, z))
-    lathe([(nk * 1.4, H - .016), (nk * 1.4, H + .012), (0, H + .012)], random.choice(['brass', 'black', 'black']), 'props', 10, loc=(x, y, z))
 BX = RX - .34
 box(BX, -1.55, 0, RX, 1.55, .92, 'panel', 'props', bevel=.006); box(BX - .03, -1.60, .92, RX, 1.60, .965, 'wood', 'props', bevel=.010)
 for i in range(6): y = -1.55 + i * 3.1 / 6; box(BX - .014, y + .03, .08, BX + .01, y + 3.1 / 6 - .03, .86, 'panel', 'props', bevel=.008); cyl(.012, 0, .02, 'brass', n=10, loc=(BX - .014, y + (.09 if i % 2 else 3.1 / 6 - .09), .55), rot=(0, -math.pi / 2, 0))
 for k, z in enumerate((1.36, 1.74)):
     box(RX - .22, -1.42, z, RX, 1.42, z + .035, 'wood', 'props', bevel=.004)
     box(RX - .205, -1.38, z - .008, RX - .19, 1.38, z - .001, 'strip', 'glow', bevel=0)
-    for y in (-1.40, -.47, .47, 1.40): box(RX - .20, y - .018, z - .12, RX, y + .018, z, 'blackmetal', 'props')
+    for y in (-1.40, -.47, .47, 1.40): box(RX - .195, y - .010, z - .008, RX, y + .010, z, 'blackmetal', 'props', bevel=.001); box(RX - .010, y - .010, z - .13, RX, y + .010, z, 'blackmetal', 'props', bevel=.001)
 for z in (.965, 1.395, 1.775):
     y = -1.34
     while y < 1.34:
-        if random.random() > .10: (wine if random.random() < .5 else lambda *a: bottle(*a, random.randint(0, 1)))(RX - .10 - random.uniform(0, .025), y, z)
+        if random.random() > .10: bottle(RX - .10 - random.uniform(0, .025), y, z)
         y += random.uniform(.095, .15)
 # bar counter and stools
 CX = RX - 1.18
@@ -244,19 +240,38 @@ box(CX + .02, -1.42, 0, CX + .32, 1.42, .06, 'black', 'props', bevel=0)
 for i in range(5): y = -1.45 + i * .58; box(CX - .018, y + .07, .16, CX + .01, y + .51, .92, 'panel', 'props', bevel=.012)
 rod((CX - .10, -1.45, .20), (CX - .10, 1.45, .20), .018, 'brass', n=14)
 for y in (-1.35, -.45, .45, 1.35): rod((CX - .10, y, .20), (CX, y, .20), .011, 'brass')
-CHAIR = list(scan('bar_chair_round_01', tris=4600).values())[0]
-for y, a in ((-1.0, 80), (.02, 98), (1.0, 62)): place(CHAIR, 'chair', Matrix.Translation((CX - .36, y, 0)) @ Matrix.Rotation(math.radians(a), 4, 'Z') @ Matrix.Scale(1.08, 4), angle=40)
+def stool(x, y, turn):                             # a padded leather seat on four turned legs
+    at = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(turn, 4, 'Z')
+    def put(o): o.matrix_world = at @ (Matrix.Translation(o.location) @ o.rotation_euler.to_matrix().to_4x4())
+    put(lathe([(0, .705), (.172, .705), (.186, .712), (.190, .726), (.187, .742), (.174, .757), (.140, .768), (.070, .774), (0, .775)], 'leather', n=40, angle=80))
+    put(torus(.184, .0065, 'brass', n=44, m=8, loc=(0, 0, .706), angle=80)); put(lathe([(.150, .655), (.166, .655), (.168, .700), (.150, .704)], 'wood', n=36))
+    put(torus(.183, .0085, 'brass', n=44, m=8, loc=(0, 0, .265), angle=80))
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2; p, q = Vector((.112 * math.cos(a), .112 * math.sin(a), .700)), Vector((.205 * math.cos(a), .205 * math.sin(a), 0)); d = p - q; L = d.length
+        put(finish_at(lathe([(0, 0), (.0115, 0), (.0135, .03 * L), (.0150, .20 * L), (.0195, .30 * L), (.0200, .37 * L), (.0150, .42 * L), (.0170, .47 * L), (.0205, .70 * L), (.0205, .90 * L), (.0165, L), (0, L)], 'wood', n=12, angle=80), q, d))
+def finish_at(o, base, d): o.matrix_world = Matrix.Translation(base) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4(); return o
+for y, a in ((-1.0, .2), (.02, .9), (1.0, .5)): stool(CX - .36, y, a)
 box(-RX, -.66 - .36, 1.73 - .36, -RX + .022, -.66 + .36, 1.73 + .36, 'panel', 'props', bevel=.006)
 place(list(scan('dartboard', tris=1500).values())[0], 'dart', Matrix.Translation((-RX + .044, -.66, 1.73)) @ Matrix.Rotation(math.pi / 2, 4, 'Z'), angle=40)
 
 # sofas
+def pillow(x0, y0, z0, x1, y1, z1, rad, puff):     # a stuffed cushion: round edges, full in the middle
+    N = 9; bm = bmesh.new(); bmesh.ops.create_cube(bm, size=2); bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=N - 1, use_grid_fill=True)
+    c = Vector(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)); h = Vector((abs(x1 - x0) / 2, abs(y1 - y0) / 2, abs(z1 - z0) / 2)); rad = min(rad, min(h) * .98)
+    def row(a, half):                              # three rows round each edge, three across the middle
+        i = round((a + 1) / 2 * N); k = min(i, N - i); v = half - rad + rad * math.tan(math.pi / 4 * (3 - k) / 3) if k < 3 else (half - rad) * abs(2 * (i - 3) / 3 - 1); return v if i > N / 2 else -v
+    for v in bm.verts:
+        u = v.co.copy(); p = Vector([row(u[i], h[i]) for i in range(3)]); q = Vector([max(-(h[i] - rad), min(h[i] - rad, p[i])) for i in range(3)]); p = q + (p - q).normalized() * rad
+        f = [1 - (p[i] / h[i]) ** 2 for i in range(3)]; k = max(range(3), key=lambda i: abs(u[i])); o = [i for i in range(3) if i != k]; p[k] += math.copysign(puff * f[o[0]] * f[o[1]], u[k]); v.co = p
+    return finish(bm, 'leather', 'props', loc=c, angle=180)
 def sofa(x, y, L, rot):
     parts = []
     def s(a, b, c, d, e, f, bev): parts.append(box(a, b, c, d, e, f, 'leather', 'props', bevel=bev, seg=4, angle=60))
     s(-L / 2, -.42, .13, L / 2, .42, .34, .03); n = 3 if L > 1.8 else 2; w = (L - .40) / n
-    for i in range(n): s(-L / 2 + .20 + i * w + .004, -.44, .33, -L / 2 + .20 + (i + 1) * w - .004, .22, .47, .050)
-    for i in range(n): s(-L / 2 + .20 + i * w + .004, .14, .42, -L / 2 + .20 + (i + 1) * w - .004, .40, .84, .075)
-    for k in (-1, 1): s(min(k * L / 2, k * (L / 2 - .21)), -.44, .13, max(k * L / 2, k * (L / 2 - .21)), .42, .62, .080)
+    for i in range(n): parts.append(pillow(-L / 2 + .20 + i * w + .002, -.45, .325, -L / 2 + .20 + (i + 1) * w - .002, .24, .470, .055, .022))
+    for i in range(n): parts.append(pillow(-L / 2 + .20 + i * w + .002, .15, .43, -L / 2 + .20 + (i + 1) * w - .002, .40, .86, .085, .030))
+    for k in (-1, 1): parts.append(pillow(min(k * L / 2, k * (L / 2 - .21)), -.45, .12, max(k * L / 2, k * (L / 2 - .21)), .42, .63, .095, .012))
+    parts.append(pillow(-L / 2 + .10, .27, .14, L / 2 - .10, .43, .80, .06, .008))
     for a in (-L / 2 + .1, L / 2 - .1):
         for b in (-.34, .34): parts.append(lathe([(0, 0), (.018, 0), (.028, .13), (0, .13)], 'wood', loc=(a, b, 0), n=14))
     T = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rot, 4, 'Z')
@@ -306,9 +321,11 @@ def neon(txt, y, z, size, mat, r):
     o.data.materials.clear(); o.data.materials.append(MAT[mat]); o['mat'] = mat; o['angle'] = 80; o['grain'] = -1; OBJ.append((o, 'glow')); return o
 neon('ביליארד', 0, 2.24, .42, 'neonred', .0085)
 
+cyl(.006, 0, .060, 'brass', loc=(-1.25, -RY, 1.774), rot=(-math.pi / 2, 0, 0))      # the peg the ball rack hangs on
+
 # --- the table's body, the lamp, rack and cue from the 3D Builds model ---------------------------------------------------------
 CAD = {'body_wood': ('woodbody', 'table'), 'metal_trim': ('brass', 'table'),
-       'lamp_shades': ('shade', 'lamp'), 'lamp_shades_inner': ('enamel', 'lamp'), 'lamp_metal': ('brass', 'lamp'), 'lamp_bulbs': ('bulb', 'glow'), 'rack': ('wood', 'props')}
+       'lamp_metal': ('brass', 'lamp'), 'lamp_bulbs': ('bulb', 'glow'), 'rack': ('wood', 'props')}
 CUE = {'cue_tip': 'blue', 'cue_ferrule': 'cream', 'cue_shaft': 'maple', 'cue_rings': 'steel', 'cue_wrap': 'black', 'cue_butt': 'wood'}
 LAMPX = (-.62, 0, .62)
 def stl(name, mat, group, angle=32, at=None, below=9):
@@ -316,10 +333,17 @@ def stl(name, mat, group, angle=32, at=None, below=9):
     bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z * o.scale.z > below], context='VERTS'); bm.to_mesh(o.data); bm.free()
     o.data.materials.clear(); o.data.materials.append(MAT[mat]); o['mat'] = mat; o['angle'] = angle; o['grain'] = -1
-    if at: o.matrix_world = at
+    if at: o.matrix_world = at @ Matrix.Diagonal((*o.scale, 1))              # keep the millimetres-to-metres scale
     for p in o.data.polygons: p.use_smooth = True
     OBJ.append((o, group)); return o
 RACK_AT = Matrix.Translation((-1.25, -RY, 1.62)) @ Matrix.Rotation(-math.pi / 2, 4, 'X') @ Matrix.Rotation(math.pi / 2, 4, 'Z')   # hung on the wall
+def turned(name, mat, group):                      # a round part of the model, with its outline read back and turned finely
+    a = np.fromfile(f'{A.cad}/{name}.stl', dtype=np.uint8)[84:].reshape(-1, 50)[:, 12:48].copy().view('<f4').reshape(-1, 3) / 1000; a = a[np.abs(a[:, 0]) < .3]; R_ = np.hypot(a[:, 0], a[:, 1]); z0, z1 = a[:, 2].min(), a[:, 2].max()
+    zs = z0 + (z1 - z0) * (np.linspace(0, 1, 200)); side = R_ > 1e-3
+    prof = [(float(np.max(R_[side & (np.abs(a[:, 2] - z) < .0012)], initial=0)), float(z)) for z in zs]; prof = [q for q in prof if q[0] > 0]; pr = np.array(prof); pr[:, 0] = np.convolve(np.pad(pr[:, 0], 4, 'edge'), np.ones(9) / 9, 'valid')
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(pr, axis=0).T))]; t = np.linspace(0, d[-1], 18); pr = np.stack([np.interp(t, d, pr[:, 0]), np.interp(t, d, pr[:, 1])], 1)
+    for x in LAMPX: lathe([tuple(map(float, q)) for q in pr], mat, group, 48, loc=(x, 0, 0), angle=80) if name == 'lamp_shades' else lathe([tuple(map(float, q)) for q in pr[::-1]], mat, group, 48, loc=(x, 0, 0), angle=80)
+turned('lamp_shades', 'shade', 'lamp'); turned('lamp_shades_inner', 'enamel', 'lamp')
 for n_, (mat, group) in CAD.items(): stl(n_, mat, group, at=RACK_AT if n_ == 'rack' else None, below=.5 if n_ == 'metal_trim' else 9)   # of the trim, only the feet: table.py makes the top
 for n_, mat in CUE.items(): stl(n_, mat, 'cue')
 
@@ -435,6 +459,7 @@ if A.stage in ('bake', 'all', 'export'):
         n = SIZE[g]; im = bpy.data.images.new('bake_' + g, n, n, float_buffer=True, alpha=False); im.colorspace_settings.name = 'Non-Color'
         for o in obs:
             nt = o.data.materials[0].node_tree; t = nt.nodes.new('ShaderNodeTexImage'); t.image = im; nt.nodes.active = t; t.select = True
+        for o in [o for o in obs if 'labels' not in o.name]: o.cycles.shadow_terminator_offset = .12; o.cycles.shadow_terminator_geometry_offset = .25          # no hard facets where round shapes turn away from a lamp
         cy.samples = max(8, int(SPP[g] * A.quality)); b = scene.render.bake; b.use_pass_direct = b.use_pass_indirect = True; b.use_pass_color = False; b.margin = 6; b.use_clear = True
         bpy.ops.object.bake(type='DIFFUSE', use_clear=True)
         px = np.empty(n * n * 4, np.float32); im.pixels.foreach_get(px); np.save(f'{A.out}/light_{g}.npy', px.reshape(n, n, 4)[::-1, :, :3]); print('BAKED', g, flush=True)

@@ -32,21 +32,42 @@ const BALL_LIGHT = /* glsl */`
     return lit;
   }`;
 
+// The colours of ball uSelf at the point n of its own sphere, sharp at any distance.
+const BALL_PAINT = /* glsl */`
+  vec3 ballPaint(vec3 n) {
+    vec3 a = abs(n); float y = a.y, wy = fwidth(y) * 0.75 + 1e-4;
+    float s = n.z > 0.0 ? 1.0 : -1.0, r = acos(min(1.0, a.z)), wr = fwidth(r) * 0.75 + 1e-4;
+    vec2 cell = vec2(float(uSelf % 4), float(3 - uSelf / 4)), at = clamp(vec2(n.x * s, n.y) / 0.92 + 0.5, 0.01, 0.99);
+    float ink = textureGrad(uDigits, (cell + at) / 4.0, dFdx(n.xy) / 3.68, dFdy(n.xy) / 3.68).r;
+    if (uSelf == 0) { float d = acos(min(1.0, max(a.x, max(a.y, a.z)))), w = fwidth(d) * 0.75 + 1e-4; return mix(vec3(0.42, 0.016, 0.012), uWhite, smoothstep(0.095 - w, 0.095 + w, d)); }
+    vec3 c = uSelf > 8 ? mix(uInk, uWhite, smoothstep(0.548 - wy, 0.548 + wy, y)) : uInk;
+    c = mix(uWhite, c, smoothstep(0.487 - wr, 0.487 + wr, r));
+    return mix(c, vec3(0.009, 0.007, 0.006), ink * (1.0 - smoothstep(0.46, 0.48, r)));
+  }`;
+
+// The last step of every lit surface. The film curve leaves colours pale, so this gives back contrast and colour.
+const look = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <tonemapping_fragment>', `#include <tonemapping_fragment>
+  { vec3 g = pow( max( gl_FragColor.rgb, vec3( 0.0 ) ), vec3( 0.4545 ) ); float l = dot( g, vec3( 0.2126, 0.7152, 0.0722 ) );
+    g = clamp( l + ( g - l ) * 1.20, 0.0, 1.0 ); g = mix( g, g * g * ( 3.0 - 2.0 * g ), 0.50 ); gl_FragColor.rgb = pow( g, vec3( 2.2 ) ); }`); };
+
 // Reflections of the baked surroundings, corrected for where the surface is: the environment was
 // captured above the middle of the table, and the lamps hang at a known height.
 // For everything that isn't the table top, what lies below is floor and not cloth.
 const roomLight = room => /* glsl */`
-  vec3 roomRadiance(vec3 p, vec3 v, vec3 n, float rough) {
+  vec3 roomFrom(vec3 p, vec3 d, float rough) {             // what is seen from p along d
     bool over = ${room ? 'false' : `p.y > ${(BED - 0.03).toFixed(3)}`};
-    vec3 d = normalize(mix(reflect(v, n), n, pow4(rough))), lo = vec3(-3.6, over ? ${BED} : 0.0, -2.9), hi = vec3(3.6, ${LAMP_Y}, 2.9);
-    if (p.y < 1.5) {
+    vec3 lo = vec3(-3.6, over ? ${BED} : 0.0, -2.9), hi = vec3(3.6, ${LAMP_Y}, 2.9);
+    if (p.y < 1.7) {
+      vec3 far = d;
       d += vec3(equal(d, vec3(0.0))) * 1e-5;
       vec3 t = max((lo - p) / d, (hi - p) / d); d = p + d * max(min(min(t.x, t.y), t.z), 0.02) - vec3(0.0, 0.885, 0.0);
+      d = mix(normalize(d), normalize(far), smoothstep(1.05, 1.65, p.y));       // high up the lamps are level with the eye
     }
     d = normalize(d); vec3 c = textureLod(envMap, envMapRotation * d, roughnessToMip(rough)).rgb;
     if (!over) c = mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * vec3(0.62, 0.40, 0.25), smoothstep(0.12, -0.10, d.y));
     return c * envMapIntensity;
-  }`;
+  }
+  vec3 roomRadiance(vec3 p, vec3 v, vec3 n, float rough) { return roomFrom(p, normalize(mix(reflect(v, n), n, pow4(rough))), rough); }`;
 
 const texLoader = new T.TextureLoader();
 
@@ -123,7 +144,7 @@ export class View {
   material(group, name, d, maps, lm) {
     const c = new T.Color(d.c[0], d.c[1], d.c[2]);
     if (d.e) {
-      const m = new T.MeshBasicMaterial({ map: d.t ? maps[d.t + 'c'] : null, color: c.multiplyScalar(d.t ? d.e : d.e * 0.55) });
+      const m = new T.MeshBasicMaterial({ map: d.t ? maps[d.t + 'c'] : null, color: c.multiplyScalar(d.t ? d.e : d.e * 0.55), side: T.DoubleSide });
       if (name === 'bulb') m.color.setRGB(9, 7.4, 5.2);
       return m;
     }
@@ -134,8 +155,9 @@ export class View {
       envMap: this.env, envMapIntensity: 1,
     });
     if (lm) { m.lightMap = lm.t; m.lightMapIntensity = lm.scale * Math.PI * (group === 'shell' || group === 'props' ? 1.45 : 1); }   // the room, a little brighter than life
-    const cloth = name === 'cloth', cushion = name === 'cushion';
+    const cloth = name === 'cloth', cushion = name === 'cushion', glass = name.startsWith('glass'), casting = name === 'casting';
     m.onBeforeCompile = sh => {
+      look(sh);
       if (lm) {
         // The light map already holds all diffuse light, so the environment only adds reflections,
         // and those fade where the baked light says it is dark.
@@ -144,10 +166,10 @@ export class View {
           ${cloth ? 'lm *= texture2D( uShadow, vec2( vWPos.x / 2.08 + 0.5, 0.5 - vWPos.z / 1.09 ) ).rgb * 1.19;' : ''}
           ${cushion ? 'lm *= ballShade( vWPos, normalize( inverseTransformDirection( geometryNormal, viewMatrix ) ), -1 );' : ''}
           ${name === 'liner' ? 'lm *= mix( 0.30, 1.0, smoothstep( 0.68, 0.81, vWPos.y ) );' : ''}     // deep in a pocket it is dark
-          irradiance += lm;
+          irradiance += lm${glass ? ' * 0.45' : ''};
           float occ = clamp( dot( lm, vec3( 0.333 ) ) * ${group === 'lamp' ? '0.5' : group === 'table' || group === 'cloth' ? '0.45' : '2.2'}, 0.03, 1.0 );
-          radiance += roomRadiance( vWPos, normalize( vWPos - cameraPosition ), normalize( inverseTransformDirection( geometryNormal, viewMatrix ) ), material.roughness ) * occ * ${cloth || cushion || name === 'liner' ? '0.3' : group === 'shell' || group === 'props' ? '0.75' : '1.0'};
-          ${d.m ? `radiance += lm * ${name === 'casting' ? '0.03' : '0.13'};` : ''}                 // brushed metal also scatters the light around it
+          radiance += roomRadiance( vWPos, normalize( vWPos - cameraPosition ), normalize( inverseTransformDirection( geometryNormal, viewMatrix ) ), material.roughness ) * occ * ${cloth || cushion || name === 'liner' ? '0.3' : group === 'shell' || group === 'props' ? '0.75' : name === 'rail' ? '0.6' : '1.0'};
+          ${d.m ? `radiance += lm * ${name === 'casting' ? '0.014' : '0.13'};` : ''}                 // brushed metal also scatters the light around it
           `);
         sh.fragmentShader = sh.fragmentShader.replace('#include <clearcoat_pars_fragment>', '#include <clearcoat_pars_fragment>\n' + roomLight(group === 'shell' || group === 'props'));
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
@@ -160,23 +182,34 @@ export class View {
             outgoingLight += diffuseColor.rgb * lm * rim * 0.20;
             #include <opaque_fragment>`);
         }
+        // Glass: the room behind shows through in the colour of the bottle.
+        if (glass) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+            vec3 gn = normalize( inverseTransformDirection( normal, viewMatrix ) ), gv = normalize( vWPos - cameraPosition ), tint = diffuseColor.rgb / max( max( diffuseColor.r, diffuseColor.g ), diffuseColor.b );
+            outgoingLight += tint * roomFrom( vWPos, normalize( refract( gv, gn, 0.72 ) ), 0.40 ) * (${({ glassdark: 0.12, glassgreen: 0.34, glassamber: 0.70, glassclear: 0.45 })[name].toFixed(2)} * pow( clamp( -dot( gv, gn ), 0.0, 1.0 ), 0.8 ));
+            #include <opaque_fragment>`);
+        // The brass pocket plates are a little domed, so light runs across them.
+        if (casting) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+            { float top = smoothstep( 0.97, 0.999, dot( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) ) );
+              vec2 q = vWPos.xz - sign( vWPos.xz ) * ( abs( vWPos.x ) > 0.6 ? vec2( 1.010, 0.515 ) : vec2( 0.0, 0.553 ) ); float l = max( length( q ), 1e-4 ), t = ( l - 0.105 ) * 4.5 * top;
+              normal = normalize( normal + ( viewMatrix * vec4( q.x / l * t, 0.0, q.y / l * t, 0.0 ) ).xyz ); }`);
         if (cushion) { sh.uniforms.uBalls = this.uBalls; sh.uniforms.uBallCol = this.uBallCol; }
       }
     };
-    m.customProgramCacheKey = () => `${!!lm}|${group}|${cloth}|${cushion}|${!!d.m}|${name === 'casting'}|${name === 'liner'}`;
+    m.customProgramCacheKey = () => `${!!lm}|${group}|${cloth}|${cushion}|${!!d.m}|${casting}|${name === 'rail'}|${name === 'liner'}|${glass && name}`;
     return m;
   }
 
   // ---- balls ----------------------------------------------------------------------
 
   makeBalls() {
-    const geo = new T.SphereGeometry(R, 44, 30);
+    const geo = new T.SphereGeometry(R, 48, 32), digits = { value: digitSheet() }, white = new T.Color(COLORS[0]);
     for (let i = 0; i < 16; i++) {
-      const m = new T.MeshStandardMaterial({ map: ballTexture(i), roughness: 0.055, metalness: 0, envMap: this.env, envMapIntensity: 1 });
+      const m = new T.MeshStandardMaterial({ roughness: 0.05, metalness: 0, envMap: this.env, envMapIntensity: 1 });
       m.onBeforeCompile = sh => {
-        Object.assign(sh.uniforms, { uBalls: this.uBalls, uBallCol: this.uBallCol, uSelf: { value: i } });
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWPos; uniform int uSelf; ${BALL_LIGHT}
+        Object.assign(sh.uniforms, { uBalls: this.uBalls, uBallCol: this.uBallCol, uSelf: { value: i }, uInk: { value: new T.Color(ballColor(i)) }, uWhite: { value: white }, uDigits: digits });
+        look(sh);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos, vOwn;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vOwn = position;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWPos, vOwn; uniform int uSelf; uniform vec3 uInk, uWhite; uniform sampler2D uDigits; ${BALL_LIGHT}${BALL_PAINT}
           // What a mirror ray from p along d meets among the other balls: colour, and 1 for a hit.
           vec4 ballMirror(vec3 p, vec3 d) {
             float best = 1.0; vec4 col = vec4(0.0);
@@ -190,6 +223,7 @@ export class View {
             }
             return col;
           }`)
+          .replace('#include <map_fragment>', 'diffuseColor.rgb = ballPaint( normalize( vOwn ) );')
           .replace('#include <clearcoat_pars_fragment>', '#include <clearcoat_pars_fragment>\n' + roomLight(false))
           .replace('#include <lights_fragment_maps>', `
           vec3 wn = normalize( inverseTransformDirection( geometryNormal, viewMatrix ) );
@@ -423,29 +457,13 @@ export class View {
 }
 const _q = new T.Quaternion(), _v = new T.Vector3(), _up = new T.Vector3(0, 1, 0), _n = new T.Vector2(), _ray = new T.Raycaster(), _plane = new T.Plane(new T.Vector3(0, 1, 0), -(BED + R));
 
-// Colour map for one ball, worked out per texel so that circles stay round on the sphere.
-function ballTexture(id) {
-  const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), im = g.createImageData(W, H), px = im.data;
-  const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), white = hex(COLORS[0]), col = hex(ballColor(id)), dark = [24, 20, 18];
-  const N = 128, nc = document.createElement('canvas'); nc.width = nc.height = N; const ng = nc.getContext('2d', { willReadFrequently: true });
-  ng.fillStyle = '#000'; ng.fillRect(0, 0, N, N); ng.fillStyle = '#fff'; ng.textAlign = 'center'; ng.textBaseline = 'middle'; ng.font = `700 ${id > 9 ? 62 : 74}px Rubik, Arial, sans-serif`; ng.fillText(id, N / 2, N / 2 + 4);
-  if (id === 6 || id === 9) ng.fillRect(N / 2 - 17, N / 2 + 32, 34, 6);
-  const num = ng.getImageData(0, 0, N, N).data, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const dots = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const th = (j + .5) / H * Math.PI, ph = (i + .5) / W * 2 * Math.PI, x = -Math.cos(ph) * Math.sin(th), y = Math.cos(th), z = Math.sin(ph) * Math.sin(th);
-    let c = id === 0 || id > 8 ? white : col;
-    if (id > 8) c = mix(col, white, step(0.535, 0.56, Math.abs(y)));
-    if (id === 0) { for (const d of dots) { const a = Math.acos(Math.min(1, x * d[0] + y * d[1] + z * d[2])); c = mix([176, 34, 30], c, step(0.085, 0.105, a)); } }
-    else {
-      const s = z > 0 ? 1 : -1, a = Math.acos(Math.min(1, Math.abs(z)));
-      if (a < 0.52) {
-        c = mix(white, c, step(0.475, 0.50, a));
-        const u = Math.round((x * s / 0.92 + .5) * N), v = Math.round((.5 - y / 0.92) * N);
-        if (u >= 0 && u < N && v >= 0 && v < N) c = mix(c, dark, num[(v * N + u) * 4] / 255);
-      }
-    }
-    const k = (j * W + i) * 4; px[k] = c[0]; px[k + 1] = c[1]; px[k + 2] = c[2]; px[k + 3] = 255;
+// The numbers 1-15 in a 4 x 4 sheet, white on black.
+function digitSheet() {
+  const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N * 4; const g = cv.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, N * 4, N * 4); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 1; i < 16; i++) {
+    const x = (i % 4 + 0.5) * N, y = ((i >> 2) + 0.5) * N; g.font = `700 ${i > 9 ? 124 : 148}px Rubik, Arial, sans-serif`; g.fillText(i, x, y + 8);
+    if (i === 6 || i === 9) g.fillRect(x - 34, y + 64, 68, 12);
   }
-  g.putImageData(im, 0, 0); const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new T.CanvasTexture(cv); t.anisotropy = 8; return t;
 }
