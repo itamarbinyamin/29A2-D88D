@@ -414,11 +414,44 @@ export function aimAt(c, b, ox, oy, v, side = 0, vert = 0) {
   }
 }
 
-// The pocket that a ball rolling along (nx, ny) falls into without touching a cushion nose, or -1.
-export function dropsIn(b, nx, ny) {
-  const v = 1.6, o = alone(b, { vx: nx * v, vy: ny * v, wx: -ny * v / R, wy: nx * v / R, moving: true });
-  for (let n = 1700; n-- > 0 && o.on && o.moving;) { lab.step(); if (lab.events.length && Math.abs(o.x) < HL - CORNER && Math.abs(o.x) > SIDE) return -1; }
-  const e = lab.events[lab.events.length - 1]; return e && e.k === 'pot' ? e.p : -1;
+// The shot as it will be played: the cue turned by the hair that keeps the object ball on the line of centres.
+export function plan(table, { dx, dy, side = 0, vert = 0 }, power) {
+  const c = table.balls[0], p = { x: c.x, y: c.y, dx, dy, power, side, vert }, h = trace(table, dx, dy);
+  if (h.ball) { const d = aimAt(c, h.ball, h.nx, h.ny, powerToSpeed(power), side, vert); if (d && trace(table, d.dx, d.dy).ball === h.ball) Object.assign(p, d); }
+  return p;
+}
+
+// Plays that shot on a copy of the table and writes down where the cue ball and the first ball it hits go.
+// {cue, object}: legs, one list of points for each stretch between two bounces; end: 'pot', 'stop', 'ball' (it runs
+// into another one) or 'more' (it goes on after `rails` cushions). object is null when no ball is hit.
+const ahead = new Table();
+export function predict(table, p, rails = 2, maxSec = 7) {
+  ahead.balls.forEach((b, i) => Object.assign(b, table.balls[i])); ahead.strike(p.dx, p.dy, powerToSpeed(p.power), p.side, p.vert);
+  const follow = b => ({ b, id: b.id, legs: [[[b.x, b.y]]], rails: 0, end: null, in: false }), cue = follow(ahead.balls[0]); let object = null;
+  const mark = (w, turn) => { const l = w.legs[w.legs.length - 1], q = [w.b.x, w.b.y]; l.push(q); if (turn) w.legs.push([q]); };
+  for (let n = Math.round(maxSec / DT), seen = 0; n-- > 0 && !(cue.end && (!object || object.end));) {
+    ahead.step();
+    for (; seen < ahead.events.length; seen++) {
+      const e = ahead.events[seen];
+      if (e.k === 'ball') {
+        if (!object && e.a === 0) { object = follow(ahead.balls[e.b]); if (!cue.end) mark(cue, true); cue.hit = cue.legs.length - 1; continue; }
+        for (const w of [cue, object]) if (w && !w.end && (e.a === w.id || e.b === w.id)) { mark(w); w.end = 'ball'; }
+      } else for (const w of [cue, object]) if (w && !w.end && e.a === w.id) {
+        if (e.k === 'pot') { w.end = 'pot'; continue; }
+        const x = Math.abs(w.b.x), y = Math.abs(w.b.y);       // the jaws of a pocket do not count as a cushion
+        if (e.k !== 'rail' || !(y > HW - NOSE - 0.004 && x > SIDE && x < HL - CORNER || x > HL - NOSE - 0.004 && y < HW - CORNER)) continue;
+        if (++w.rails >= rails && (w !== cue || object || w.rails > rails)) { mark(w); w.end = 'more'; } else mark(w, true);
+      }
+    }
+    for (const w of [cue, object]) if (w && !w.end) {
+      w.in = w.b.hole >= 0 && (w.in || w.b.z < -0.004);        // how it rattles on its way down is not worth a line
+      const l = w.legs[w.legs.length - 1], q = l[l.length - 1], dx = w.b.x - q[0], dy = w.b.y - q[1];
+      if (!w.in && dx * dx + dy * dy > 0.0002) l.push([w.b.x, w.b.y]);
+      if (!w.b.moving) { mark(w); w.end = 'stop'; }
+    }
+  }
+  for (const w of [cue, object]) if (w) { w.end = w.end || 'more'; delete w.b; delete w.in; }
+  return { cue, object };
 }
 
 export function powerToSpeed(p) { return 0.25 + (MAX_SPEED - 0.25) * p ** 1.7; }

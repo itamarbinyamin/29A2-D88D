@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Table, rack, R, HL, HW, POCKETS, MOUTHS, trace, aimAt, dropsIn, powerToSpeed, canPlace, nearestPlace, respot } from '../js/physics.js';
+import { Table, rack, R, HL, HW, POCKETS, MOUTHS, trace, aimAt, plan, predict, powerToSpeed, canPlace, nearestPlace, respot } from '../js/physics.js';
 import { newGame, judge, legalTargets } from '../js/rules.js';
 import { think } from '../js/ai.js';
 
@@ -63,7 +63,7 @@ test('a ball aimed at a pocket goes in, whatever the cut, speed or spin', () => 
     const u = Math.cos(cut), w = Math.sin(cut), gx = bx - ox * 2 * R, gy = by - oy * 2 * R, cx = gx - (ox * u - oy * w) * 0.3, cy = gy - (ox * w + oy * u) * 0.3;
     if ([[bx, by], [cx, cy], [gx, gy]].some(([x, y]) => Math.abs(x) > HL - 0.03 || Math.abs(y) > HW - 0.03)) continue;
     const t = only([0, cx, cy], [1, bx, by]), d = aimAt(t.balls[0], t.balls[1], ox, oy, powerToSpeed(p), side, vert);
-    assert.equal(dropsIn(t.balls[1], ox, oy), k); t.strike(d.dx, d.dy, powerToSpeed(p), side, vert); t.run(6); shots++; if (t.balls[1].on) miss++;
+    t.strike(d.dx, d.dy, powerToSpeed(p), side, vert); t.run(6); shots++; if (t.balls[1].on) miss++;
   }
   assert.ok(shots > 250 && miss <= shots * 0.01, `${miss} of ${shots} missed`);
 });
@@ -154,4 +154,25 @@ test('computer players finish whole games', () => {
   }
   console.log(`  ${N} games, ${shots} shots, ${fouls} fouls, hard beat easy ${wins}/${N}, ${(ms / shots).toFixed(0)} ms a shot`);
   assert.ok(wins >= N - 2);
+});
+
+test('the drawn lines are the shot itself: every point of them is where the ball really passes', () => {
+  let points = 0, pots = 0, scratches = 0, ends = new Set();
+  for (let s = 1; s < 26; s++) {
+    const t = new Table(); rack(t, s); t.strike(1, s * 0.001, 6); t.run(); if (!t.balls[0].on) continue;
+    for (let k = 0; k < 8; k++) {
+      const a = s + k * 0.7853, before = JSON.stringify(t.balls), p = plan(t, { dx: Math.cos(a), dy: Math.sin(a), side: (k % 3 - 1) * 0.3, vert: (k % 2) * 0.4 - 0.2 }, [0.12, 0.3, 0.5, 0.8, 1][k % 5]), { cue, object } = predict(t, p);
+      assert.equal(JSON.stringify(t.balls), before, 'the real table must not move');
+      const u = t.clone(), went = [new Set([u.balls[0].x + ',' + u.balls[0].y]), new Set(object ? [u.balls[object.id].x + ',' + u.balls[object.id].y] : [])];
+      u.strike(p.dx, p.dy, powerToSpeed(p.power), p.side, p.vert); for (let n = 7000; n-- > 0 && u.moving;) { u.step(); [0, object?.id ?? 0].forEach((id, i) => went[i].add(u.balls[id].x + ',' + u.balls[id].y)); }
+      [cue, object].forEach((w, i) => { if (!w) return; ends.add(w.end); for (const l of w.legs) for (const [x, y] of l) { points++; assert.ok(went[i].has(x + ',' + y)); } if (w.end === 'pot') { i ? pots++ : scratches++; assert.ok(!u.balls[w.id].on); } });
+      const h = u.events.find(e => e.k === 'ball'); if (object) assert.equal(object.id, h.b);
+    }
+  }
+  assert.ok(points > 5000 && pots > 0 && scratches > 0, `${points} points, ${pots} pots, ${scratches} scratches`); assert.deepEqual([...ends].sort(), ['ball', 'more', 'pot', 'stop']);
+});
+
+test('a harder shot has longer lines', () => {
+  const t = only([0, -0.3, 0], [1, -0.2, 0.01]), far = power => { const { object } = predict(t, plan(t, { dx: 1, dy: 0 }, power)); return object.legs.flat().reduce((n, q, i, l) => i ? n + Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : 0, 0); };
+  const d = [0.06, 0.1, 0.16, 0.24].map(far); assert.ok(d[0] < d[1] && d[1] < d[2] && d[2] < d[3], d.join());
 });

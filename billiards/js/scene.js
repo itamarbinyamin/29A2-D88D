@@ -3,6 +3,7 @@ import * as T from '../vendor/three.js';
 import { R, HL, HW, POCKETS } from './physics.js';
 import { Sharp } from './sharp.js';
 import { grab } from './grab.js';
+import { Guide } from './guide.js';
 
 export const BED = 0.79;
 const LAMPS = [-0.62, 0, 0.62], LAMP_Y = 1.738;
@@ -333,34 +334,25 @@ export class View {
   // ---- aim lines ------------------------------------------------------------------------
 
   makeGuides() {
-    const strip = (op, dash) => {
-      const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { len: { value: 1 }, op: { value: op }, dash: { value: dash }, gold: { value: 0 } },
-        vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'varying vec2 u; uniform float len, op, dash, gold; void main(){ float a = 1.0 - smoothstep(0.35, 1.0, abs(u.y * 2.0 - 1.0)); if (dash > 0.0) { float s = fract(u.x * len / dash); a *= smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.52, 0.60, s)); } else a *= 1.0 - smoothstep(0.55, 1.0, u.x) * (1.0 - 0.6 * gold); gl_FragColor = vec4(mix(vec3(1.0, 0.98, 0.9), vec3(1.0, 0.76, 0.28), gold) * op, 0.0) * a + vec4(0.0, 0.0, 0.0, op * a); }' }));
-      m.rotation.order = 'YXZ'; m.renderOrder = 3; m.visible = false; this.scene.add(m); return m;
-    };
-    this.lineAim = strip(0.62, 0); this.lineAim.material.uniforms.dash.value = -1; this.lineObj = strip(0.8, 0); this.lineCue = strip(0.45, 0.03);
-    this.lineAim.material.fragmentShader = this.lineAim.material.fragmentShader.replace('else a *= 1.0 - smoothstep(0.55, 1.0, u.x);', '');
-    this.ghost = new T.Mesh(new T.RingGeometry(R * 0.93, R * 1.03, 48), new T.MeshBasicMaterial({ color: 0xfff8e6, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }));
-    this.ghost.rotation.x = -Math.PI / 2; this.ghost.renderOrder = 3; this.scene.add(this.ghost);
+    this.guide = new Guide(this.scene, BED + 0.0012);
     this.handRing = new T.Mesh(new T.RingGeometry(R * 1.5, R * 1.75, 56), new T.MeshBasicMaterial({ color: 0xffd58a, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
-    this.handRing.rotation.x = -Math.PI / 2; this.handRing.renderOrder = 3; this.scene.add(this.handRing); this.ghost.visible = this.handRing.visible = false;
+    this.handRing.rotation.x = -Math.PI / 2; this.handRing.renderOrder = 3; this.scene.add(this.handRing); this.handRing.visible = false;
   }
-  line(m, x0, y0, dx, dy, len, w = 0.0028) {
-    m.visible = len > 0.002; if (!m.visible) return;
-    m.scale.set(len, w * 2, 1); m.position.set(x0 + dx * len / 2, BED + 0.0012, -(y0 + dy * len / 2)); m.rotation.set(-Math.PI / 2, Math.atan2(dy, dx), 0); m.material.uniforms.len.value = len;
-  }
-  setGuide(cueBall, dx, dy, hit, bad) {
-    this.dirty = true;
-    if (!cueBall) { for (const o of [this.lineAim, this.lineObj, this.lineCue, this.ghost]) o.visible = false; return; }
-    this.line(this.lineAim, cueBall.x + dx * R, cueBall.y + dy * R, dx, dy, Math.max(0, hit.t - R * 2), 0.0022);
-    this.ghost.visible = true; this.ghost.position.set(hit.gx, BED + 0.0014, -hit.gy); this.ghost.material.color.set(bad ? 0xff5a45 : 0xfff8e6);
-    if (hit.ball) {
-      const cut = Math.max(0, dx * hit.nx + dy * hit.ny); this.line(this.lineObj, hit.ball.x + hit.nx * R, hit.ball.y + hit.ny * R, hit.nx, hit.ny, Math.min(0.10 + 0.75 * cut, hit.way - R), hit.drops ? 0.0042 : 0.0028);
-      this.lineObj.material.uniforms.gold.value = hit.drops ? 1 : 0;       // gold: it ends in a pocket
-      let tx = dx - hit.nx * cut, ty = dy - hit.ny * cut; const tl = Math.hypot(tx, ty);
-      this.line(this.lineCue, hit.gx + tx / (tl || 1) * R, hit.gy + ty / (tl || 1) * R, tx / (tl || 1), ty / (tl || 1), tl > 0.03 ? 0.04 + 0.2 * tl : 0);
-    } else this.lineObj.visible = this.lineCue.visible = false;
+  // hit: what trace() found. bad: it is the wrong ball. path: what predict() found, once it is ready.
+  setGuide(cueBall, hit, bad, path) {
+    const g = this.guide; this.dirty = true; g.clear(); if (!cueBall) return;
+    const CREAM = [1, 0.97, 0.88], GOLD = [1, 0.77, 0.26], RED = [1, 0.36, 0.28], ghost = { color: bad ? RED : CREAM, width: 2.2 };
+    g.add([[cueBall.x, cueBall.y], [hit.gx, hit.gy]], { color: CREAM, width: 2.2, skip: R, stop: R }); g.ring(hit.gx, hit.gy, R * 0.98, ghost);
+    if (path) {
+      const { cue, object } = path, draw = (w, from, o) => {
+        w.legs.forEach((l, i) => { if (i >= from) g.add(l, { ...o, skip: i === w.hit ? R : 0, fade: w.end === 'more' && i === w.legs.length - 1 ? 0.6 : 0 }); });
+        const l = w.legs[w.legs.length - 1], q = l[l.length - 1]; if (w.end === 'stop' || w.end === 'ball') g.ring(q[0], q[1], R * 0.98, { color: o.color, width: 1.8, alpha: 0.7 });       // where it comes to rest, or meets another ball
+      };
+      if (cue.hit > 1) { const q = cue.legs[cue.hit][0]; g.ring(q[0], q[1], R * 0.98, ghost); }       // off a cushion first
+      draw(cue, 1, { color: cue.end === 'pot' ? RED : [1, 1, 1], width: 2.4, dash: 0.034 });          // red: the cue ball itself would fall in
+      if (object) draw(object, 0, { color: object.end === 'pot' ? GOLD : CREAM, width: 3.6 });         // gold: it ends in a pocket
+    }
+    g.done();
   }
 
   // ---- cue ------------------------------------------------------------------------------
