@@ -26,9 +26,10 @@ const settled = (ps, n) => until(async () => { const s = await Promise.all(ps.ma
 const best = p => p.evaluate(`(async () => { const { think } = await import('./js/ai.js'), P = __pool; const g = think(P.table, P.S.game, 'hard'); let r; do r = g.next(); while (!r.done); const s = r.value, c = P.table.balls[0]; if (P.S.game.hand) { c.x = s.x; c.y = s.y; } Object.assign(P.S.aim, { dx: s.dx, dy: s.dy, side: s.side, vert: s.vert }); P.fire(s.power); })()`);
 
 try {
-  const A = await phone('A'); await A.click('#goFriends'); await A.fill('#name', 'דנה'); await A.click('#mk'); await A.waitForSelector('#sLobby:not([hidden])', { timeout: 20000 });
+  const friends = async p => { await p.click('#goFriends'); if (CLAUDE) await p.click('#inside'); };
+  const A = await phone('A'); await friends(A); await A.fill('#name', 'דנה'); await A.click('#mk'); await A.waitForSelector('#sLobby:not([hidden])', { timeout: 20000 });
   const code = (await A.textContent('#roomCode')).trim(); assert.match(code, /^[A-Z0-9]{5}$/);
-  const B = await phone('B', CLAUDE ? '' : '#' + code); if (CLAUDE) { await B.click('#goFriends'); await B.fill('#code', code.toLowerCase()); } await B.fill('#name', 'יואב'); await B.click('#jn');
+  const B = await phone('B', CLAUDE ? '' : '#' + code); if (CLAUDE) { await friends(B); await B.fill('#code', code.toLowerCase()); } await B.fill('#name', 'יואב'); await B.click('#jn');
   await A.waitForFunction('document.querySelectorAll("#people li").length === 2 && !document.getElementById("startBtn").disabled'); await A.waitForFunction('document.getElementById("people").textContent.includes("יואב")');
   await A.click('#startBtn'); let [a, c] = await settled([A, B], 0); assert.deepEqual(a.b, c.b); assert.notEqual(a.kind, c.kind); console.log('ok - two phones, one table');
 
@@ -39,7 +40,7 @@ try {
   const r = await P.locator('#power').boundingBox(); await P.mouse.move(r.x + 20, r.y + 20); await P.mouse.down(); await P.mouse.move(r.x + 20, r.y + 20 + r.height * .74, { steps: 5 }); await P.mouse.up();
   [a, c] = await settled([A, B], 1); assert.deepEqual(a.b, c.b); assert.deepEqual(a.g, c.g); console.log('ok - break by touch, same result');
 
-  const C = await phone('C'); await C.click('#goFriends'); await C.fill('#name', 'נועה'); await C.fill('#code', code); await C.click('#jn'); await until(async () => (await st(C)).phase === 'aim', 'spectator'); assert.deepEqual((await st(C)).b, (await st(A)).b); console.log('ok - a third friend watches from the middle');
+  const C = await phone('C'); await friends(C); await C.fill('#name', 'נועה'); await C.fill('#code', code); await C.click('#jn'); await until(async () => (await st(C)).phase === 'aim', 'spectator'); assert.deepEqual((await st(C)).b, (await st(A)).b); console.log('ok - a third friend watches from the middle');
   await B.evaluate('document.querySelectorAll(".says button")[0].click()'); await A.waitForFunction('[...document.querySelectorAll(".say")].some(q => !q.hidden && q.textContent === "יפה!")', null, { timeout: 5000 }); console.log('ok - quick messages');
 
   if (!CLAUDE) { // B's connection drops and comes back

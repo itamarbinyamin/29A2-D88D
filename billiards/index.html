@@ -47,9 +47,12 @@
 
   <section id="sFriends" class="sheet" hidden>
     <h2>משחק עם חברים</h2>
+    <div id="web" hidden><a id="webLink" class="big" target="_blank" rel="noopener">פתיחת המשחק באתר</a><p class="note">שם כל אחד נכנס בקישור, בלי חשבון.</p><button id="inside" class="quiet">חדר כאן, למי שהוזמן לעמוד אישית</button></div>
+    <div id="roomForm">
     <label for="name">השם שלך</label><input id="name" maxlength="14" autocomplete="nickname" enterkeyhint="done">
     <button id="mk" class="big">פתיחת חדר חדש</button>
     <form id="joinForm"><label for="code">יש לך קוד מחבר?</label><div class="row"><input id="code" maxlength="5" dir="ltr" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="קוד"><button id="jn">כניסה</button></div></form>
+    </div>
     <p id="netMsg" class="note" role="status"></p>
     <button class="back quiet">חזרה</button>
   </section>

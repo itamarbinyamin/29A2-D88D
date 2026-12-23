@@ -14,7 +14,7 @@ for g in ('shell', 'props', 'table', 'cloth', 'lamp'):
     top = float(np.percentile(a[used].max(-1), 99.7)); light[g] = round(top, 5); t = np.clip(a / top, 0, 1)
     s = np.where(t <= .0031308, t * 12.92, 1.055 * t ** (1 / 2.4) - .055); s += np.random.default_rng(0).uniform(-.5, .5, s.shape) / 255 * .8
     Image.fromarray((np.clip(s, 0, 1) * 255 + .5).astype('uint8')).save(f'{out}/light_{g}.webp', quality=90, method=6)
-SIZE = {'brick': (1536, 1024, 512), 'floor': (2048, 1024, 1024), 'wood': (1024, 512, 512), 'leather': (512, 512, 256), 'plaster': (512, 512, 256), 'cloth': (512, 512, 256), 'maple': (512, 0, 0)}
+SIZE = {'brick': (2048, 1024, 512), 'floor': (2048, 1024, 1024), 'wood': (2048, 1024, 512), 'leather': (512, 512, 256), 'plaster': (512, 512, 256), 'cloth': (512, 512, 256), 'maple': (1024, 0, 256), 'chair': (1024, 512, 256), 'dart': (512, 256, 128), 'labels': (1024, 0, 0)}
 for t in {m['t'] for m in mats.values() if m.get('t')}:
     for k, kind in enumerate('cnr'):
         p = f'{tex}/{t}_{kind}.webp'; n = SIZE.get(t, (4096, 4096, 4096))[k]

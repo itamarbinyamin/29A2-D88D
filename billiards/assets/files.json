@@ -2,7 +2,7 @@
  "materials": {
   "floor": {
    "t": "floor",
-   "s": 1.28,
+   "s": 1.75,
    "c": [
     0.62,
     0.56,
@@ -12,7 +12,7 @@
   },
   "brick": {
    "t": "brick",
-   "s": 1.8,
+   "s": 1.9,
    "c": [
     0.62,
     0.55,
@@ -22,7 +22,7 @@
   },
   "plaster": {
    "t": "plaster",
-   "s": 1.1,
+   "s": 2.0,
    "c": [
     0.055,
     0.115,
@@ -32,7 +32,7 @@
   },
   "ceiling": {
    "t": "plaster",
-   "s": 1.1,
+   "s": 2.0,
    "c": [
     0.1,
     0.085,
@@ -42,7 +42,7 @@
   },
   "panel": {
    "t": "wood",
-   "s": 0.95,
+   "s": 1.9,
    "c": [
     0.42,
     0.34,
@@ -52,7 +52,7 @@
   },
   "wood": {
    "t": "wood",
-   "s": 0.75,
+   "s": 1.5,
    "c": [
     1.0,
     0.88,
@@ -62,7 +62,7 @@
   },
   "woodbody": {
    "t": "wood",
-   "s": 0.85,
+   "s": 1.7,
    "c": [
     0.8,
     0.66,
@@ -72,7 +72,7 @@
   },
   "maple": {
    "t": "maple",
-   "s": 0.35,
+   "s": 0.5,
    "c": [
     1,
     1,
@@ -82,7 +82,7 @@
   },
   "leather": {
    "t": "leather",
-   "s": 0.34,
+   "s": 0.4,
    "c": [
     0.9,
     0.82,
@@ -193,6 +193,14 @@
    ],
    "r": 0.06
   },
+  "glassdark": {
+   "c": [
+    0.012,
+    0.016,
+    0.01
+   ],
+   "r": 0.06
+  },
   "glassclear": {
    "c": [
     0.1,
@@ -243,13 +251,43 @@
   },
   "liner": {
    "t": "leather",
-   "s": 0.34,
+   "s": 0.4,
    "c": [
     0.16,
     0.13,
     0.12
    ],
    "r": 1.1
+  },
+  "labels": {
+   "t": "labels",
+   "uv": true,
+   "c": [
+    0.86,
+    0.8,
+    0.68
+   ],
+   "r": 0.62
+  },
+  "chair": {
+   "t": "chair",
+   "uv": true,
+   "c": [
+    1.5,
+    1.35,
+    1.25
+   ],
+   "r": 0.85
+  },
+  "dart": {
+   "t": "dart",
+   "uv": true,
+   "c": [
+    1,
+    1,
+    1
+   ],
+   "r": 1.0
   },
   "poster": {
    "t": "posters",
@@ -306,41 +344,49 @@
   }
  },
  "light": {
-  "shell": 4.3686,
-  "props": 0.82274,
+  "shell": 4.37815,
+  "props": 1.08428,
   "table": 2.77197,
   "cloth": 3.16853,
   "lamp": 60.52923
  },
  "files": {
-  "brick_c.webp": 416344,
-  "brick_n.webp": 349468,
-  "brick_r.webp": 10906,
+  "brick_c.webp": 636500,
+  "brick_n.webp": 192902,
+  "brick_r.webp": 9402,
+  "chair_c.webp": 89652,
+  "chair_n.webp": 13658,
+  "chair_r.webp": 12150,
   "city_c.webp": 19856,
   "cloth_c.webp": 86814,
   "cloth_n.webp": 89788,
   "cloth_r.webp": 364,
   "cue.glb.txt": 75680,
-  "env.hdr.txt": 2090328,
-  "floor_c.webp": 424922,
-  "floor_n.webp": 6384,
-  "floor_r.webp": 48224,
-  "leather_c.webp": 21342,
-  "leather_n.webp": 74904,
-  "leather_r.webp": 5904,
+  "dart_c.webp": 44080,
+  "dart_n.webp": 7296,
+  "dart_r.webp": 3844,
+  "env.hdr.txt": 1906032,
+  "floor_c.webp": 643028,
+  "floor_n.webp": 7830,
+  "floor_r.webp": 28562,
+  "labels_c.webp": 35604,
+  "leather_c.webp": 33894,
+  "leather_n.webp": 30318,
+  "leather_r.webp": 17884,
   "light_cloth.webp": 13722,
   "light_lamp.webp": 15530,
-  "light_props.webp": 66934,
-  "light_shell.webp": 106378,
+  "light_props.webp": 151834,
+  "light_shell.webp": 106220,
   "light_table.webp": 153558,
-  "maple_c.webp": 44990,
-  "plaster_c.webp": 8344,
-  "plaster_n.webp": 76300,
-  "plaster_r.webp": 1104,
+  "maple_c.webp": 40442,
+  "maple_r.webp": 1404,
+  "plaster_c.webp": 40654,
+  "plaster_n.webp": 6688,
+  "plaster_r.webp": 214,
   "posters_c.webp": 30688,
-  "room.glb.txt": 2490480,
-  "wood_c.webp": 153764,
-  "wood_n.webp": 1008,
-  "wood_r.webp": 13480
+  "room.glb.txt": 3203104,
+  "wood_c.webp": 550856,
+  "wood_n.webp": 4216,
+  "wood_r.webp": 598
  }
 }

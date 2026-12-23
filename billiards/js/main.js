@@ -250,6 +250,9 @@ $('goAi').onclick = () => { snd.unlock(); show('sAi'); };
 for (const b of document.querySelectorAll('#sAi [data-l]')) b.onclick = () => { S.level = b.dataset.l; S.first = 0; startMatch('ai', seatsFor('ai'), newSeed(), 0); };
 $('goLocal').onclick = () => { snd.unlock(); S.first = 0; startMatch('local', seatsFor('local'), newSeed(), 0); };
 $('goFriends').onclick = () => { snd.unlock(); $('name').value ||= store.get('pool-name') || ''; $('netMsg').textContent = ''; show('sFriends'); };
+// Inside Claude a room only reaches people invited to the page by name, so the open website comes first there.
+const WEB = 'https://raw.githack.com/itamarbinyamin/29A2-D88D/claude/friendly-bohr-90ehd5/billiards/index.html';
+if (window.claude) { $('webLink').href = WEB; $('web').hidden = false; $('roomForm').hidden = true; $('inside').onclick = () => { $('web').hidden = true; $('roomForm').hidden = false; }; }
 $('overHome').onclick = toMenu;
 $('again').onclick = () => {
   if (S.mode !== 'net') return startMatch(S.mode, S.seats, newSeed(), S.first ^= 1);
@@ -263,7 +266,8 @@ async function makeNet() {
   if (PeerNet.available()) return new PeerNet(me);
   throw new Error('browser');
 }
-const netError = e => ({ 'peer-unavailable': 'לא מצאנו חדר עם הקוד הזה. כדאי לבדוק את הקוד, ושהחדר עדיין פתוח אצל החבר.', claude: 'אי אפשר להיכנס לחדר דרך קישור ציבורי, גם עם חשבון. צריך הזמנה אישית לעמוד (לפי מייל), או לשחק באתר של המשחק, שם לא צריך חשבון.', browser: 'הדפדפן הזה לא תומך במשחק ברשת.' }[e.message] || 'אין חיבור כרגע. כדאי לבדוק את האינטרנט ולנסות שוב.');
+const netError = e => ({ 'peer-unavailable': 'לא מצאנו חדר עם הקוד הזה. כדאי לבדוק את הקוד, ושהחדר עדיין פתוח אצל החבר.', claude: 'החדר כאן פתוח רק למי שהוזמן לעמוד אישית. באתר של המשחק כל אחד יכול להיכנס.', browser: 'הדפדפן הזה לא תומך במשחק ברשת.' }[e.message] || 'אין חיבור כרגע. כדאי לבדוק את האינטרנט ולנסות שוב.');
+const failed = e => { $('netMsg').textContent = netError(e); if (e.message === 'claude') { $('web').hidden = false; $('roomForm').hidden = true; } };
 function wire() {
   net.on.msg = receive; net.on.up = () => { net.send({ t: 'name', name: myName() }); };
   net.on.peers = ids => {
@@ -276,12 +280,12 @@ let order = [], absent = {};
 async function host() {
   store.set('pool-name', $('name').value.trim()); $('netMsg').textContent = 'פותחים חדר'; $('mk').disabled = true;
   try { net = await makeNet(); wire(); await net.create(); roster = [{ id: me, name: myName() }]; order = [me]; lobby(); if (!window.claude) history.replaceState(null, '', '#' + net.code); }
-  catch (e) { net?.close(); net = null; $('netMsg').textContent = netError(e); } $('mk').disabled = false;
+  catch (e) { net?.close(); net = null; failed(e); } $('mk').disabled = false;
 }
 async function join(code) {
   code = cleanCode(code); if (code.length !== 5) { $('netMsg').textContent = 'בקוד יש 5 תווים.'; return; }
   store.set('pool-name', $('name').value.trim()); $('netMsg').textContent = 'מתחברים'; $('jn').disabled = true;
-  try { net = await makeNet(); wire(); await net.join(code); net.send({ t: 'name', name: myName() }); lobby(); } catch (e) { net?.close(); net = null; $('netMsg').textContent = netError(e); } $('jn').disabled = false;
+  try { net = await makeNet(); wire(); await net.join(code); net.send({ t: 'name', name: myName() }); lobby(); } catch (e) { net?.close(); net = null; failed(e); } $('jn').disabled = false;
 }
 function lobby() {
   if (!net) return; $('roomCode').textContent = net.code; $('shareRow').hidden = !!window.claude; $('startBtn').hidden = !net.host; $('startBtn').disabled = roster.length < 2;
@@ -365,7 +369,7 @@ hot?.snapshot?.(() => ({ name: $('name').value, code: net && !net.host ? net.cod
 function resume(d) {
   if (d?.name) $('name').value = String(d.name).slice(0, 14); if (d?.code) $('code').value = cleanCode(String(d.code)); const l = d?.live;
   if (l && gOk(l.g) && stOk(l.st) && (l.mode === 'ai' || l.mode === 'local')) { Object.assign(S, { mode: l.mode, level: l.level, first: l.first, seats: seatsFor(l.mode), game: l.g, n: l.n, inbox: [], late: null }); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); }
-  else if (d?.friends) { $('netMsg').textContent = 'המשחק עודכן. אפשר להיכנס שוב עם הקוד.'; show('sFriends'); }
+  else if (d?.friends) { $('web').hidden = true; $('roomForm').hidden = false; $('netMsg').textContent = 'המשחק עודכן. אפשר להיכנס שוב עם הקוד.'; show('sFriends'); }
 }
 
 (async () => {

@@ -1,0 +1,49 @@
+"""Photo-scanned materials and models from Poly Haven (all CC0), turned into the names and directions the room expects.
+Usage: python scans.py CACHE_DIR TEX_DIR SUEZ_HEBREW.ttf      after textures.py, before scene.py --scans CACHE_DIR"""
+import sys, os, json, subprocess
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+cache, tex, suez = sys.argv[1:4]; os.makedirs(cache, exist_ok=True)
+UA = 'Mozilla/5.0 (compatible; asset-fetch/1.0)'
+#        our name   Poly Haven asset         size  turn  mean colour (linear) to land on, contrast, mean roughness
+SCANS = {'brick':   ('brick_wall_001',       '2k', 0,    (.205, .072, .045), 1.05, .86),
+         'floor':   ('wood_floor',           '2k', 1,    (.180, .090, .038), 1.35, .42),
+         'wood':    ('rosewood_veneer1',     '2k', 1,    (.098, .029, .011), 1.00, .31),
+         'maple':   ('white_maple_veneer',   '1k', 0,    (.640, .420, .200), 1.60, .30),
+         'leather': ('brown_leather',        '1k', 0,    (.092, .019, .011), 1.15, .50),
+         'plaster': ('painted_plaster_wall', '1k', 0,    (.712, .712, .700), 1.60, .80)}
+
+def fetch(url, out):
+    if not os.path.exists(out): subprocess.run(['curl', '-sf', '--retry', '3', '-m', '120', '-A', UA, url, '-o', out], check=True)
+    return out
+lin = lambda s: np.where(s <= .04045, s / 12.92, ((s + .055) / 1.055) ** 2.4)
+srgb = lambda l: np.where(l <= .0031308, l * 12.92, 1.055 * np.maximum(l, 1e-9) ** (1 / 2.4) - .055)
+save = (lambda a, name: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('uint8')).save(f'{tex}/{name}.webp', quality=95, method=4))
+
+for ours, (name, res, turn, mean, contrast, rough) in SCANS.items():
+    files = json.load(open(fetch(f'https://api.polyhaven.com/files/{name}', f'{cache}/{name}.json')))
+    get = lambda key, k: np.asarray(Image.open(fetch(files[key][res]['jpg']['url'], f'{cache}/{name}_{k}_{res}.jpg')).convert('RGB'), np.float32) / 255
+    c = lin(np.rot90(get('Diffuse', 'c'), turn)); m = c.mean((0, 1)); mean = np.array(mean)
+    c = mean * (c / m) ** contrast; c *= mean / c.mean((0, 1)); save(srgb(c), ours + '_c')
+    n = np.rot90(get('nor_gl', 'n'), turn).copy()
+    if turn: x, y = n[..., 0].copy(), n[..., 1].copy(); n[..., 0], n[..., 1] = 1 - y, x      # a quarter turn counter-clockwise turns the slopes too
+    save(n, ours + '_n'); r = np.rot90(get('Rough', 'r'), turn); save(r * (rough / r.mean()), ours + '_r')
+    print(ours, '<-', name)
+
+for name in ('wine_bottles_01', 'bar_chair_round_01', 'dartboard'):
+    d = f'{cache}/{name}'; os.makedirs(d + '/textures', exist_ok=True); g = json.load(open(fetch(f'https://api.polyhaven.com/files/{name}', d + '/files.json')))['gltf']['1k']['gltf']; fetch(g['url'], f'{d}/{name}.gltf')
+    for path, f in g['include'].items():
+        assert '..' not in path and not path.startswith('/'); fetch(f['url'], f'{d}/{path}')
+for ours, name in (('chair', 'bar_chair_round_01'), ('dart', 'dartboard')):
+    for k, kind in (('c', 'diff'), ('n', 'nor_gl'), ('r', 'arm')): Image.open(f'{cache}/{name}/textures/{name}_{kind}_1k.jpg').convert('RGB').save(f'{tex}/{ours}_{k}.webp', quality=95)
+
+# One sheet of bottle labels: four from the scanned bottles, four of the house.
+sheet = Image.new('RGB', (2048, 1024)); C = 512
+for i, n in enumerate(('clearwater_crystals_01', 'ftero_vinea_02', 'ftero_vinea_01', 'intertwine_01')):
+    sheet.paste(Image.open(f'{cache}/wine_bottles_01/textures/wine_bottles_01_label_{n}_diff_1k.jpg').convert('RGB').resize((C, C), Image.LANCZOS), (i * C, 0))
+for i, (word, year, paper, ink, band) in enumerate((('ערק', '1948', '#e9dfc4', '#1d3a63', '#b5342a'), ('ויסקי', '12', '#191410', '#e2b457', '#7a4a18'), ('רום', '1865', '#8f1f16', '#f3e3bd', '#1b1210'), ('וודקה', '40%', '#d9e4dc', '#1f4a3b', '#c69a3c'))):
+    im = Image.new('RGB', (C, C), paper); d = ImageDraw.Draw(im); f = lambda s: ImageFont.truetype(suez, s)
+    d.rectangle((22, 22, C - 23, C - 23), outline=ink, width=6); d.rectangle((36, 36, C - 37, C - 37), outline=ink, width=2)
+    d.rectangle((0, 330, C, 404), fill=band); d.text((C / 2, 205), word, font=f(150), fill=ink, anchor='mm'); d.text((C / 2, 366), 'בית הביליארד', font=f(46), fill=paper, anchor='mm')
+    d.ellipse((C / 2 - 34, 52, C / 2 + 34, 120), fill=ink); d.text((C / 2, 452), year, font=ImageFont.load_default(44), fill=ink, anchor='mm'); sheet.paste(im, (i * C, C))
+sheet.save(f'{tex}/labels_c.webp', quality=92)

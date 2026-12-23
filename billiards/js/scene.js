@@ -33,14 +33,18 @@ const BALL_LIGHT = /* glsl */`
 
 // Reflections of the baked surroundings, corrected for where the surface is: the environment was
 // captured above the middle of the table, and the lamps hang at a known height.
-const ROOM_LIGHT = /* glsl */`
+// For everything that isn't the table top, what lies below is floor and not cloth.
+const roomLight = room => /* glsl */`
   vec3 roomRadiance(vec3 p, vec3 v, vec3 n, float rough) {
-    vec3 d = normalize(mix(reflect(v, n), n, pow4(rough))), lo = vec3(-3.6, p.y > ${(BED - 0.03).toFixed(3)} ? ${BED} : -0.3, -2.9), hi = vec3(3.6, ${LAMP_Y}, 2.9);
+    bool over = ${room ? 'false' : `p.y > ${(BED - 0.03).toFixed(3)}`};
+    vec3 d = normalize(mix(reflect(v, n), n, pow4(rough))), lo = vec3(-3.6, over ? ${BED} : 0.0, -2.9), hi = vec3(3.6, ${LAMP_Y}, 2.9);
     if (p.y < 1.5) {
       d += vec3(equal(d, vec3(0.0))) * 1e-5;
       vec3 t = max((lo - p) / d, (hi - p) / d); d = p + d * max(min(min(t.x, t.y), t.z), 0.02) - vec3(0.0, 0.885, 0.0);
     }
-    return textureLod(envMap, envMapRotation * normalize(d), roughnessToMip(rough)).rgb * envMapIntensity;
+    d = normalize(d); vec3 c = textureLod(envMap, envMapRotation * d, roughnessToMip(rough)).rgb;
+    if (!over) c = mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * vec3(0.62, 0.40, 0.25), smoothstep(0.12, -0.10, d.y));
+    return c * envMapIntensity;
   }`;
 
 const texLoader = new T.TextureLoader();
@@ -139,7 +143,7 @@ export class View {
           radiance += roomRadiance( vWPos, normalize( vWPos - cameraPosition ), normalize( inverseTransformDirection( geometryNormal, viewMatrix ) ), material.roughness ) * occ * ${cloth || cushion ? '0.3' : group === 'shell' || group === 'props' ? '0.75' : '1.0'};
           ${d.m ? 'radiance += lm * 0.13;' : ''}                 // brushed metal also scatters the light around it
           `);
-        sh.fragmentShader = sh.fragmentShader.replace('#include <clearcoat_pars_fragment>', '#include <clearcoat_pars_fragment>\n' + ROOM_LIGHT);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <clearcoat_pars_fragment>', '#include <clearcoat_pars_fragment>\n' + roomLight(group === 'shell' || group === 'props'));
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWPos; ${cloth ? 'uniform sampler2D uShadow;' : ''} ${cushion ? BALL_LIGHT : ''}`);
         if (cloth) {
@@ -180,7 +184,7 @@ export class View {
             }
             return col;
           }`)
-          .replace('#include <clearcoat_pars_fragment>', '#include <clearcoat_pars_fragment>\n' + ROOM_LIGHT)
+          .replace('#include <clearcoat_pars_fragment>', '#include <clearcoat_pars_fragment>\n' + roomLight(false))
           .replace('#include <lights_fragment_maps>', `
           vec3 wn = normalize( inverseTransformDirection( geometryNormal, viewMatrix ) );
           vec3 wv = normalize( vWPos - cameraPosition ), wr = reflect( wv, wn );

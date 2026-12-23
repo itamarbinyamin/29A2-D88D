@@ -18,6 +18,7 @@ button{font:500 17px/1.2 Rubik,Arial,sans-serif;color:var(--walnut);background:v
 button:active{filter:brightness(.88)}button:disabled{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--bone);outline-offset:2px}
 button.big{min-height:60px;font-size:20px;font-weight:700}
+a.big{display:flex;align-items:center;justify-content:center;min-height:60px;border-radius:12px;background:var(--brass);color:var(--walnut);font-size:20px;font-weight:700;text-decoration:none}#web,#roomForm{display:flex;flex-direction:column;gap:12px}
 button.second{background:rgba(246,236,216,.12);color:var(--bone)}
 button.quiet{background:none;color:var(--mute);min-height:44px}
 input{font:500 18px Rubik,Arial,sans-serif;color:var(--bone);background:rgba(0,0,0,.34);border:1px solid var(--line);border-radius:12px;height:50px;padding:0 14px;width:100%;-webkit-user-select:text;user-select:text}

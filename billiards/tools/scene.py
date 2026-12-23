@@ -10,7 +10,7 @@ import numpy as np
 
 ap = argparse.ArgumentParser()
 for a in ('tex', 'cad', 'font', 'out'): ap.add_argument('--' + a, required=True)
-ap.add_argument('--stage', default='all'); ap.add_argument('--quality', type=float, default=1.0); ap.add_argument('--groups', default='shell,props,table,cloth,lamp')
+ap.add_argument('--scans', required=True, help='models fetched by scans.py'); ap.add_argument('--stage', default='all'); ap.add_argument('--quality', type=float, default=1.0); ap.add_argument('--groups', default='shell,props,table,cloth,lamp')
 A = ap.parse_args(); os.makedirs(A.out, exist_ok=True); random.seed(3)
 A.tex, A.cad, A.font, A.out = map(os.path.abspath, (A.tex, A.cad, A.font, A.out))
 
@@ -20,15 +20,15 @@ RX, RY, RZ = 3.4, 2.7, 2.85                       # room half length, half width
 
 # --- materials: name -> texture set, metres per tile, tint, roughness factor, metal, emission ------------
 M = {
-    'floor':      dict(t='floor', s=1.28, c=(.62, .56, .52), r=1.0),
-    'brick':      dict(t='brick', s=1.8, c=(.62, .55, .52), r=1.0),
-    'plaster':    dict(t='plaster', s=1.1, c=(.055, .115, .10), r=.9),
-    'ceiling':    dict(t='plaster', s=1.1, c=(.10, .085, .075), r=1.0),
-    'panel':      dict(t='wood', s=.95, c=(.42, .34, .30), r=1.25),
-    'wood':       dict(t='wood', s=.75, c=(1.0, .88, .80), r=.8),
-    'woodbody':   dict(t='wood', s=.85, c=(.80, .66, .58), r=.9),
-    'maple':      dict(t='maple', s=.35, c=(1, 1, 1), r=.8),
-    'leather':    dict(t='leather', s=.34, c=(.9, .82, .8), r=1.0),
+    'floor':      dict(t='floor', s=1.75, c=(.62, .56, .52), r=1.0),
+    'brick':      dict(t='brick', s=1.9, c=(.62, .55, .52), r=1.0),
+    'plaster':    dict(t='plaster', s=2.0, c=(.055, .115, .10), r=.9),
+    'ceiling':    dict(t='plaster', s=2.0, c=(.10, .085, .075), r=1.0),
+    'panel':      dict(t='wood', s=1.9, c=(.42, .34, .30), r=1.25),
+    'wood':       dict(t='wood', s=1.5, c=(1.0, .88, .80), r=.8),
+    'woodbody':   dict(t='wood', s=1.7, c=(.80, .66, .58), r=.9),
+    'maple':      dict(t='maple', s=0.5, c=(1, 1, 1), r=.8),
+    'leather':    dict(t='leather', s=0.4, c=(.9, .82, .8), r=1.0),
     'cloth':      dict(t='cloth', s=.06, c=(.004, .112, .058), r=1.0),
     'cushion':    dict(t='cloth', s=.06, c=(.004, .104, .053), r=1.0),
     'brass':      dict(c=(.78, .53, .24), r=.28, m=1.0),
@@ -41,13 +41,17 @@ M = {
     'black':      dict(c=(.02, .02, .02), r=.22),
     'glassamber': dict(c=(.20, .065, .010), r=.06),
     'glassgreen': dict(c=(.014, .075, .030), r=.06),
+    'glassdark':  dict(c=(.012, .016, .010), r=.06),
     'glassclear': dict(c=(.10, .13, .13), r=.05),
     'label':      dict(c=(.62, .53, .37), r=.8),
     'labelred':   dict(c=(.36, .035, .022), r=.7),
     'labeldark':  dict(c=(.035, .035, .040), r=.6),
     'shade':      dict(c=(.010, .060, .042), r=.16),
     'enamel':     dict(c=(.82, .80, .74), r=.30),
-    'liner':      dict(t='leather', s=.34, c=(.16, .13, .12), r=1.1),
+    'liner':      dict(t='leather', s=0.4, c=(.16, .13, .12), r=1.1),
+    'labels':     dict(t='labels', uv=True, c=(.86, .80, .68), r=.62),
+    'chair':      dict(t='chair', uv=True, c=(1.5, 1.35, 1.25), r=.85),
+    'dart':       dict(t='dart', uv=True, c=(1, 1, 1), r=1.0),
     'poster':     dict(t='posters', uv=True, c=(1, 1, 1), r=.55),
     'city':       dict(t='city', uv=True, c=(1, 1, 1), r=1, e=1.1),
     'bulb':       dict(c=(1, .80, .55), e=14.0),
@@ -173,13 +177,51 @@ box(WX0, RY + .01, (WZ0 + WZ1) / 2 - .015, WX1, RY + .05, (WZ0 + WZ1) / 2 + .015
 box(WX0 - .06, RY - .12, WZ0 - .04, WX1 + .06, RY, WZ0, 'panel', 'props', bevel=.01)
 box(WX0 - .09, RY - .035, WZ1, WX1 + .09, RY, WZ1 + .10, 'panel', 'props', bevel=.01)
 
+# scanned models (Poly Haven, CC0), thinned out for phones
+def scan(name, part=None, tris=None, keep=None):
+    '''One mesh of a scanned model as {material: mesh}, about `tris` triangles in all.'''
+    before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f'{A.scans}/{name}/{name}.gltf'); new = [o for o in bpy.data.objects if o not in before]
+    o = next(o for o in new if o.type == 'MESH' and (part is None or o.name.startswith(part))); src = o.data.copy(); src.transform(Matrix.Diagonal((*o.matrix_world.to_scale(), 1)))
+    names = [m.name for m in o.data.materials]
+    for x in new: bpy.data.objects.remove(x)
+    out = {}
+    for i, n in enumerate(names):
+        if keep and not any(k in n for k in keep): continue
+        bm = bmesh.new(); bm.from_mesh(src); drop = [f for f in bm.faces if f.material_index != i]
+        if 'glass' in n: drop += [f for f in bm.faces if f.material_index == i and f.normal.x * f.calc_center_median().x + f.normal.y * f.calc_center_median().y < -.002]    # the inside of the bottle
+        bmesh.ops.delete(bm, geom=list(set(drop)), context='FACES')
+        for f in bm.faces: f.material_index = 0
+        bmesh.ops.triangulate(bm, faces=bm.faces); count = len(bm.faces); me = bpy.data.meshes.new(n); bm.to_mesh(me); bm.free(); me.materials.clear(); want = tris[i] if isinstance(tris, (list, tuple)) else tris
+        if want and count > want:
+            t = bpy.data.objects.new('t', me); col.objects.link(t); d = t.modifiers.new('d', 'DECIMATE'); d.ratio = want / count; bpy.context.view_layer.update()
+            me = bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(t)
+        out[n] = me
+    return out
+def place(me, mat, at, angle=50, group='props'):
+    me = me.copy(); me.materials.clear(); me.materials.append(MAT[mat]); o = bpy.data.objects.new(mat, me); col.objects.link(o); o.matrix_world = at
+    for p in me.polygons: p.use_smooth = True
+    o['mat'] = mat; o['angle'] = angle; o['grain'] = -1; OBJ.append((o, group)); return o
+def label_cell(me, k):                             # squeeze a label's own 0..1 into its place in the 4 x 2 sheet
+    for l in me.uv_layers[0].data: u = [min(.995, max(.005, v)) for v in l.uv]; l.uv = ((k % 4 + u[0]) / 4, (1 - k // 4 + u[1]) / 2)
+WINE = []
+for k, kind in enumerate(('alsace', 'bordeaux', 'champagne', 'burgundy')):
+    p = list(scan('wine_bottles_01', 'wine_bottles_01_' + kind, [300, 110, 1, 70], ('glass', 'seal', 'clearwater', 'vinea', 'intertwine')).values()); label_cell(p[2], (0, 1, 2, 3)[k]); WINE.append(p)
+
 # back bar, at +X
+def wine(x, y, z):
+    k = random.randrange(4); at = Matrix.Translation((x, y, z)) @ Matrix.Rotation(-math.pi / 2 + random.uniform(-.3, .3), 4, 'Z'); g, cork, lab = WINE[k]
+    place(g, random.choice([['glassamber', 'glassclear'], ['glassgreen', 'glassdark'], ['glassgreen', 'glassdark'], ['glassdark', 'glassamber']][k]), at); place(cork, random.choice(['black', 'labelred', 'labeldark', 'brass']), at); place(lab, 'labels', at)
 def bottle(x, y, z, kind):
     H = random.uniform(.27, .34); r = random.uniform(.034, .043); g = random.choice(['glassamber', 'glassamber', 'glassgreen', 'glassclear', 'glassclear'])
     nk = random.uniform(.013, .016); sh = random.uniform(.56, .68) * H
     if kind == 1: r *= 1.15; H *= .82; sh = .62 * H
     lathe([(0, 0), (r * .92, 0), (r, .008), (r, sh), (r * .72, sh + .045), (nk, sh + .075), (nk, H - .02), (nk * 1.25, H - .018), (nk * 1.25, H), (0, H)], g, 'props', 14, loc=(x, y, z), angle=50)
-    lathe([(r + .0008, sh * .25), (r + .0008, sh * .80)], random.choice(['label', 'label', 'labelred', 'labeldark']), 'props', 14, loc=(x, y, z))
+    n = 12; k = 4 + random.randrange(4); a0 = math.pi + random.uniform(-.35, .35); half = 1.15; q = r + .0008; bm = bmesh.new(); uv = bm.loops.layers.uv.new('UVMap')    # a paper label round the front
+    ring = [[bm.verts.new((q * math.cos(a0 + (i / n * 2 - 1) * half), q * math.sin(a0 + (i / n * 2 - 1) * half), h)) for h in (sh * .16, sh * .86)] for i in range(n + 1)]
+    for i in range(n):
+        f = bm.faces.new([ring[i][0], ring[i + 1][0], ring[i + 1][1], ring[i][1]])
+        for lp, (u, v) in zip(f.loops, ((i, 0), (i + 1, 0), (i + 1, 1), (i, 1))): lp[uv].uv = ((k % 4 + .01 + .98 * u / n) / 4, (1 - k // 4 + .01 + .98 * v) / 2)
+    finish(bm, 'labels', 'props', loc=(x, y, z))
     lathe([(nk * 1.4, H - .016), (nk * 1.4, H + .012), (0, H + .012)], random.choice(['brass', 'black', 'black']), 'props', 10, loc=(x, y, z))
 BX = RX - .34
 box(BX, -1.55, 0, RX, 1.55, .92, 'panel', 'props', bevel=.006); box(BX - .03, -1.60, .92, RX, 1.60, .965, 'wood', 'props', bevel=.010)
@@ -191,7 +233,7 @@ for k, z in enumerate((1.36, 1.74)):
 for z in (.965, 1.395, 1.775):
     y = -1.34
     while y < 1.34:
-        if random.random() > .10: bottle(RX - .10 - random.uniform(0, .025), y, z, random.randint(0, 1))
+        if random.random() > .10: (wine if random.random() < .5 else lambda *a: bottle(*a, random.randint(0, 1)))(RX - .10 - random.uniform(0, .025), y, z)
         y += random.uniform(.095, .15)
 # bar counter and stools
 CX = RX - 1.18
@@ -200,13 +242,10 @@ box(CX + .02, -1.42, 0, CX + .32, 1.42, .06, 'black', 'props', bevel=0)
 for i in range(5): y = -1.45 + i * .58; box(CX - .018, y + .07, .16, CX + .01, y + .51, .92, 'panel', 'props', bevel=.012)
 rod((CX - .10, -1.45, .20), (CX - .10, 1.45, .20), .018, 'brass', n=14)
 for y in (-1.35, -.45, .45, 1.35): rod((CX - .10, y, .20), (CX, y, .20), .011, 'brass')
-def stool(x, y):
-    lathe([(0, 0), (.20, 0), (.205, .012), (.06, .035), (.028, .06), (.024, .68), (.05, .70), (0, .70)], 'blackmetal', loc=(x, y, 0), n=28)
-    torus(.15, .010, 'brass', loc=(x, y, .28), n=28, m=8)
-    for a in range(3): rod((x, y, .28), (x + .15 * math.cos(a * 2.094), y + .15 * math.sin(a * 2.094), .28), .007, 'brass', n=8)
-    lathe([(0, .70), (.165, .70), (.185, .715), (.19, .745), (.18, .775), (.14, .79), (0, .795)], 'leather', loc=(x, y, 0), n=32, angle=60)
-    torus(.188, .006, 'brass', loc=(x, y, .722), n=36, m=8)
-for y in (-1.0, 0.02, 1.0): stool(CX - .30, y)
+CHAIR = list(scan('bar_chair_round_01', tris=4600).values())[0]
+for y, a in ((-1.0, 80), (.02, 98), (1.0, 62)): place(CHAIR, 'chair', Matrix.Translation((CX - .36, y, 0)) @ Matrix.Rotation(math.radians(a), 4, 'Z') @ Matrix.Scale(1.08, 4), angle=40)
+box(-RX, -.66 - .36, 1.73 - .36, -RX + .022, -.66 + .36, 1.73 + .36, 'panel', 'props', bevel=.006)
+place(list(scan('dartboard', tris=1500).values())[0], 'dart', Matrix.Translation((-RX + .044, -.66, 1.73)) @ Matrix.Rotation(math.pi / 2, 4, 'Z'), angle=40)
 
 # sofas
 def sofa(x, y, L, rot):
@@ -361,7 +400,7 @@ for o in FINAL['cue']: o.hide_render = True
 if A.stage in ('look', 'all'):
     scene.view_settings.view_transform = 'AgX'; scene.view_settings.exposure = .4
     scene.render.resolution_x, scene.render.resolution_y = 800, 500; cy.samples = 32
-    for i, (l, t) in enumerate([((-2.2, .5, 1.35), (.6, -.1, .78)), ((-1.35, .85, 1.12), (-.7, .2, .78)), ((-2.0, 1.9, 1.65), (.6, -1.0, .85))]):
+    for i, (l, t) in enumerate([((-2.2, .5, 1.35), (.6, -.1, .78)), ((-1.35, .85, 1.12), (-.7, .2, .78)), ((-2.0, 1.9, 1.65), (.6, -1.0, .85)), ((1.0, 0, 1.5), (RX, .1, 1.35)), ((.8, -1.0, 1.4), (-RX, -.2, 1.2))]):
         camera(l, t, 72); scene.render.filepath = f'{A.out}/look{i}.png'; bpy.ops.render.render(write_still=True)
 
 if A.stage in ('env', 'all'):
