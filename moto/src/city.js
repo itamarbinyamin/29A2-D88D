@@ -58,7 +58,7 @@ export class City {
     // parkour yards: three lanes of beams, containers and kickers, driven like a snake
     this.blocks.filter(b => b.type === 'K').forEach((b, n) => { const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, C = [[.62, .16, .08], [.10, .30, .52], [.70, .48, .08], [.13, .42, .30]]; let k = n; const w0 = n ? 1.5 : 2.1, box = (a, e, z, w, h, c) => { add(cx + (a + e) / 2, cz + z, 0, e - a, w, h, h); if (c) this.ramps.at(-1).col = C[k++ % 4]; }, up = (a, e, z, w, h0, h1, cv = 1) => add(cx + (a + e) / 2, cz + z, e > a ? 0 : P, Math.abs(e - a), w, h0, h1, cv);
       up(-43, -34, -26, 3.4, 0, 2.2); box(-34, -17, -26, w0, 2.2); box(-14, -1, -26, 3.2, 1.2, 1); up(-1, 7, -26, 3.2, 1.2, 2.8); box(7, 21, -26, 3.2, 2.8, 1); box(24, 34, -26, 4, 1.7, 1); up(43, 34, -26, 4, 0, 1.7);
-      up(41, 31, 0, 4, 0, 2.3, 1.4); box(9, 24, 0, 3.4, 2, 1); box(-9, 9, 0, w0, 2); up(-18, -9, 0, 3.4, 0, 2); up(-22, -31, 0, 4, 0, 1.9, 1.5);
+      up(41, 29.5, 0, 4, 0, 2.3, 1.4); box(9, 25, 0, 3.4, 1.7, 1); box(-9, 9, 0, w0, 1.7); up(-18, -9, 0, 3.4, 0, 1.7); up(-22, -31, 0, 4, 0, 1.9, 1.5);
       for (let i = 0; i < 5; i++) { const x = -34 + i * 9; up(x - 3.2, x, 26, 4.2, 0, .85); up(x + 3.2, x, 26, 4.2, 0, .85); } up(12, 24, 26, 5, 0, 3.2, 1.6); up(44, 32, 26, 6, 0, 2.7); });
     for (const b of this.blocks.filter(b => b.type === 'L')) add((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 0, 9, 5, 0, 2, 1.4);
     // kickers on the quiet link roads and a long jump on the seafront

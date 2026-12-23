@@ -1,6 +1,6 @@
 # Moto Riders
 
-A 3D motorbike game for phones, played in the browser: open city, wheelies, police chases, a garage with eight bikes, and an island race. Friends join with a 6-character room code or an invite link.
+A 3D motorbike game for phones, played in the browser: open city, wheelies, police chases, cash jobs, bike parkour, rain, a garage with 16 bikes, and an island race. Friends join with a 6-character room code or an invite link.
 
 ## Play
 
@@ -12,10 +12,11 @@ Serve this folder with any static server over HTTPS (or `localhost`) and open `i
 | Throttle / brake | twist grip / brake disc on the right | W/S or arrows |
 | Wheelie / stoppie | bike icons above the throttle | Shift or F / E |
 | Rear brake (drift) | small disc | X |
+| Turbo | lightning on the left | T |
 | Slow motion (solo only) | clock on the left | G |
 | Camera / back to road / pause | buttons at the top | C / R / P |
 
-A gamepad works too. Stunts in the city pay cash for bikes, paint, rims and tuning. Speeding near police starts a chase.
+A gamepad works too. Cash comes from the `$` jobs on the map, from stunts (a wheelie pays 5 a second, long ones pay extra), 2,000 for every five minutes played, and the yellow plus button. The dearer the bike, the faster it is: from 120 km/h to 352 km/h. Speeding near police starts a chase.
 
 ## How multiplayer works
 
@@ -35,6 +36,10 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 - `track.js`: circuit, terrain and guard rails (deterministic, so every player gets the same world)
 - `city.js`, `cityworld.js`: city map and its rendering
 - `traffic.js`, `score.js`: cars, police, stunts and cash
+- `missions.js`: cash jobs and parkour gates
+- `garage.js`, `tune.js`: garage room and the tuning screens
+- `fx.js`: contact shade, wet-road reflections and rain
+- `flora.js`: city trees and palms
 - `bikes.js`: bike list, prices and tuning
 - `world.js`: rendering of terrain, road, trees, sea, sky and props
 - `physics.js`: motorcycle dynamics, crashes and computer riders
@@ -46,4 +51,5 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 - Motorbikes, cars and building fronts: made for this game in Blender. The first bike was designed for this game as CAD, then textured and optimised in Blender.
 - Rider and helmet: modelled for this game in Blender.
 - Ground, road, rock and leather textures, skies, boulder, and the trees and grass the billboards were rendered from: [Poly Haven](https://polyhaven.com), CC0.
-- Font: Rubik, SIL Open Font License 1.1. Libraries: three.js, PeerJS and MQTT.js, MIT.
+- Street rider: body, clothes and shoes from MakeHuman, CC0.
+- Fonts: Rubik, Squada One and Michroma, SIL Open Font License 1.1. Libraries: three.js, PeerJS and MQTT.js, MIT.
