@@ -1,6 +1,6 @@
 """Turns the raw bake into small files for the phone, in assets/.
 Usage: python pack.py BAKE_DIR TEX_DIR ASSETS_DIR GLTF_TRANSFORM_COMMAND"""
-import sys, os, json, subprocess, shutil, shlex
+import sys, os, json, subprocess, shutil, shlex, base64
 import numpy as np
 from PIL import Image
 import pyoidn
@@ -25,7 +25,11 @@ for t in {m['t'] for m in mats.values() if m.get('t')}:
 for n in ('room', 'cue'):
     subprocess.run(shlex.split(gt) + ['meshopt', f'{bake}/{n}.glb', f'{out}/{n}.glb', '--level', 'medium', '--quantize-texcoord', '14', '--quantize-position', '16', '--quantize-normal', '10'], check=True, stdout=subprocess.DEVNULL)
 if os.path.exists(f'{bake}/env.hdr'): shutil.copy(f'{bake}/env.hdr', f'{out}/env.hdr')
-files = {f: os.path.getsize(f'{out}/{f}') for f in sorted(os.listdir(out)) if f.endswith(('.webp', '.glb', '.hdr'))}
+# Some hosts serve .glb and .hdr only as downloads. As text they load everywhere (and gzip well).
+for f in ('room.glb', 'cue.glb', 'env.hdr'):
+    if os.path.exists(f'{out}/{f}'):
+        open(f'{out}/{f}.txt', 'wb').write(base64.b64encode(open(f'{out}/{f}', 'rb').read())); os.remove(f'{out}/{f}')
+files = {f: os.path.getsize(f'{out}/{f}') for f in sorted(os.listdir(out)) if f.endswith(('.webp', '.txt'))}
 json.dump({'materials': mats, 'light': light, 'files': files}, open(f'{out}/files.json', 'w'), indent=1)
 print(json.dumps(light), sum(files.values()) // 1024, 'KB')
 for f, s in files.items(): print(f'{s // 1024:6} {f}')

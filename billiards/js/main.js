@@ -243,11 +243,12 @@ addEventListener('keydown', e => {
 
 // ---- menus ------------------------------------------------------------------------------------
 
+const seatsFor = mode => mode === 'ai' ? [{ kind: 'me', name: store.get('pool-name') || 'אני' }, { kind: 'ai', name: 'המחשב' }] : [{ kind: 'me', name: 'שחקן 1' }, { kind: 'me', name: 'שחקן 2' }];
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 for (const b of document.querySelectorAll('.back')) b.onclick = () => show('sHome');
 $('goAi').onclick = () => { snd.unlock(); show('sAi'); };
-for (const b of document.querySelectorAll('#sAi [data-l]')) b.onclick = () => { S.level = b.dataset.l; S.first = 0; startMatch('ai', [{ kind: 'me', name: store.get('pool-name') || 'אני' }, { kind: 'ai', name: 'המחשב' }], newSeed(), 0); };
-$('goLocal').onclick = () => { snd.unlock(); S.first = 0; startMatch('local', [{ kind: 'me', name: 'שחקן 1' }, { kind: 'me', name: 'שחקן 2' }], newSeed(), 0); };
+for (const b of document.querySelectorAll('#sAi [data-l]')) b.onclick = () => { S.level = b.dataset.l; S.first = 0; startMatch('ai', seatsFor('ai'), newSeed(), 0); };
+$('goLocal').onclick = () => { snd.unlock(); S.first = 0; startMatch('local', seatsFor('local'), newSeed(), 0); };
 $('goFriends').onclick = () => { snd.unlock(); $('name').value ||= store.get('pool-name') || ''; $('netMsg').textContent = ''; show('sFriends'); };
 $('overHome').onclick = toMenu;
 $('again').onclick = () => {
@@ -348,7 +349,7 @@ $('says').firstElementChild.append(...SAYS.map((t, k) => { const b = document.cr
 
 // ---- start-up ---------------------------------------------------------------------------------------
 
-let lock; async function wake() { try { lock ||= await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null); } catch { /* not allowed */ } }
+let lock; async function wake() { if (window.claude) return; try { lock ||= await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null); } catch { /* not allowed */ } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { prev = performance.now(); view.dirty = view.shadowDirty = true; if (S.mode !== 'menu') wake(); } });
 addEventListener('pagehide', e => { if (!e.persisted) net?.close(); }); addEventListener('resize', () => view.resize()); addEventListener('contextmenu', e => e.preventDefault());
 snd.sound.on = !store.get('pool-mute');
@@ -356,12 +357,24 @@ for (const k of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(
 S.saved = null; // the host hands newcomers the table as it was before the running shot
 { const strike = table.strike.bind(table); table.strike = (...a) => { S.saved = table.save(); strike(...a); }; }
 
+// A new version of the page reloads it for whoever is playing: carry the game over.
+const hot = window.claude?.hot; if (window.claude) RoomNet.available();   // asks early: the answer can take a while
+
+hot?.snapshot?.(() => ({ name: $('name').value, code: net && !net.host ? net.code : $('code').value, friends: !!net,
+  live: (S.mode === 'ai' || S.mode === 'local') && S.phase !== 'over' ? { mode: S.mode, level: S.level, first: S.first, n: S.n, g: S.game, st: S.phase === 'run' ? S.saved : table.save() } : null }));
+function resume(d) {
+  if (d?.name) $('name').value = String(d.name).slice(0, 14); if (d?.code) $('code').value = cleanCode(String(d.code)); const l = d?.live;
+  if (l && gOk(l.g) && stOk(l.st) && (l.mode === 'ai' || l.mode === 'local')) { Object.assign(S, { mode: l.mode, level: l.level, first: l.first, seats: seatsFor(l.mode), game: l.g, n: l.n, inbox: [], late: null }); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); }
+  else if (d?.friends) { $('netMsg').textContent = 'המשחק עודכן. אפשר להיכנס שוב עם הקוד.'; show('sFriends'); }
+}
+
 (async () => {
   try {
     await Promise.all([document.fonts.load('700 40px Rubik', '123'), view.load(p => $('barFill').style.width = p * 100 + '%')]);
     rack(table, 7); view.scrambleBalls(7); view.setBalls(table.balls); view.snap = true; document.body.classList.remove('loading'); show('sHome');
     const code = cleanCode(location.hash.slice(1)); if (code.length === 5) { $('code').value = code; $('name').value = store.get('pool-name') || ''; $('netMsg').textContent = 'קיבלת הזמנה. נשאר לבחור שם ולהיכנס.'; show('sFriends'); }
-    requestAnimationFrame(loop);
+    if (hot) resume(await Promise.race([new Promise(ok => hot.ready ? hot.ready(ok) : ok(hot.data)), new Promise(ok => setTimeout(ok, 2000))]));
+    prev = performance.now(); requestAnimationFrame(loop);
   } catch (e) { console.error(e); $('loadText').textContent = 'הטעינה נכשלה. כדאי לרענן את העמוד, או לנסות בדפדפן אחר.'; }
 })();
 window.__pool = { S, table, view, get net() { return net; }, get room() { return room; }, startMatch, fire, turnAim };  // for the tests

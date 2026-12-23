@@ -89,7 +89,7 @@ export class PeerNet {
 // travel inside presence, as a short numbered list, which also survives a dropped update.
 export class RoomNet {
   constructor(id, room) { this.id = id; this.room = room; this.on = {}; this.n = 0; this.out = []; this.seen = new Map(); this.epoch = Date.now() % 1e9; }
-  static async available() { try { return (await window.claude?.use('room')) || null; } catch { return null; } }
+  static async available() { try { return (await Promise.race([window.claude.use('room'), new Promise(ok => setTimeout(ok, 20000))])) || null; } catch { return null; } }
   async create() { this.host = true; this.code = makeCode(); await this.open(); return this.code; }
   async join(code) {
     this.host = false; this.code = code; await this.open();

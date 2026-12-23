@@ -9,7 +9,7 @@ const MOCK = `(() => {
     const upd = () => { snap = [...all.values()]; subs.forEach(f => queueMicrotask(() => f({ peers: snap }))); };
     const put = (id, p) => { all.set(id, { peer: id, sameTab: id === peer, isMe: id === peer, presence: p, kind: 'viewer' }); upd(); };
     ch.onmessage = ({ data: d }) => { if (d.k === 'p') { const fresh = !all.has(d.id); put(d.id, d.p); if (fresh) ch.postMessage({ k: 'p', id: peer, p: mine }); } else if (d.k === 'x') { all.delete(d.id); upd(); } };
-    addEventListener('pagehide', () => ch.postMessage({ k: 'x', id: peer }));
+    addEventListener('pagehide', () => { try { ch.postMessage({ k: 'x', id: peer }); } catch { /* left already */ } });
     return { peers: () => snap, async presence(q) { mine = { ...mine, ...q }; for (const k in mine) if (mine[k] === null) delete mine[k]; if (JSON.stringify(mine).length > 4096) throw new Error('too big'); mine = JSON.parse(JSON.stringify(mine)); put(peer, mine); ch.postMessage({ k: 'p', id: peer, p: mine }); }, onPeers(f) { subs.push(f); queueMicrotask(() => f({ peers: snap })); }, async leave() { ch.postMessage({ k: 'x', id: peer }); ch.close(); } }; };
   window.claude = { use: async n => n === 'room' ? { join: async n => mk(n) } : null };
 })()`;

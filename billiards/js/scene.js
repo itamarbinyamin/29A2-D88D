@@ -83,7 +83,7 @@ export class View {
       const url = URL.createObjectURL(blobs[name]), t = await texLoader.loadAsync(url); URL.revokeObjectURL(url);
       t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.wrapS = t.wrapT = wrap; t.anisotropy = max; t.flipY = false; return t;
     };
-    const buf = n => blobs[n].arrayBuffer();
+    const buf = async n => { const t = atob(await blobs[n + '.txt'].text()), a = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return a.buffer; };   // binary files travel as text, see tools/pack.py
 
     const hdr = new T.HDRLoader().parse(await buf('env.hdr'));
     const eq = new T.DataTexture(hdr.data, hdr.width, hdr.height, T.RGBAFormat, hdr.type);
