@@ -7,14 +7,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#120a07">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="v12/icon.png"><link rel="apple-touch-icon" href="v12/icon.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="v13/icon.png"><link rel="apple-touch-icon" href="v13/icon.png">
 <script>
 // Every file must come from the same version: a mix of old and new ones breaks the game. So on the web all files are
 // loaded from one place that never changes, and while it loads the page looks for a newer version and moves to it.
 //   github.io         tools/site.sh gives each version a folder of its own, and writes SITE and the addresses below.
 //   raw.githack.com   the older address; one commit is one version. It sends people on to the site.
 (() => {
-  const RELEASE = [12, '5b00c0f07ca82d63cdfb522a792007947ac086b9'], SITE = ['v12/', 'a-9eefc50a/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
+  const RELEASE = [13, 'f4473d73789d1e37b522db1bb9f3ffbf51b90d71'], SITE = ['v13/', 'a-9eefc50a/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
   const from = (dir, manifest) => { document.querySelector('[rel=manifest]').href = manifest; document.head.appendChild(document.createElement('base')).href = dir; };
   const read = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => t.match(/RELEASE = \[(\d+), '([0-9a-f]{40})'\]/) || [0, 0, '']);
   const go = f => { if (!window.started) { f(); return new Promise(() => {}); } };          // never in the middle of a game
@@ -39,7 +39,7 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="v12/css/style.css">
+<link rel="stylesheet" href="v13/css/style.css">
 </head>
 <body class="loading">
 <canvas id="view" aria-label="שולחן הביליארד"></canvas><div id="edge"></div>
@@ -124,7 +124,7 @@
 
   <section id="sDrill" class="sheet" hidden><h1 id="drillT"></h1><div id="drillS"></div><p id="drillP"></p><div id="drillAd"></div><button id="drillNext" class="big"></button><button id="drillAgain" class="second">שוב</button><button id="drillList" class="quiet">לכל התרגילים</button></section>
 
-  <section id="sAi" class="sheet" hidden><h2>רמת היריב</h2><button data-l="easy" class="second two"><b>קל</b><small>מפספס הרבה</small></button><button data-l="medium" class="second two"><b>בינוני</b><small>משחק הוגן</small></button><button data-l="hard" class="second two"><b>קשה</b><small>מנצח לרוב תוך שתיים או שלוש תורות</small></button><button data-l="max" class="second two"><b>בלתי אפשרי</b><small>יכול לנקות את כל השולחן בתור אחד</small></button><button class="back quiet">חזרה</button></section>
+  <section id="sAi" class="sheet" hidden><h2>רמת היריב</h2><button data-l="easy" class="second">קל</button><button data-l="medium" class="second">בינוני</button><button data-l="hard" class="second">קשה</button><button data-l="max" class="second">בלתי אפשרי</button><button class="back quiet">חזרה</button></section>
 
   <section id="sLocal" class="sheet" hidden><h2>כמה משחקים?</h2><button data-p="2" class="second">אחד על אחד</button><button data-p="4" class="second">שתיים על שתיים</button><p class="note">מעבירים את הטלפון בכל תור.</p><button class="back quiet">חזרה</button></section>
 
@@ -164,7 +164,7 @@
     <ul class="rules"><li>אחרי הפתיחה, מי שמכניס ראשון כדור קובע: מלאים (1 עד 7) או פסים (9 עד 15).</li><li>קודם פוגעים בכדור מהקבוצה שלך. אחרי הפגיעה, כדור כלשהו צריך להיכנס או לגעת בדופן.</li><li>הכנסת כדור שלך? התור נשאר אצלך.</li><li>עבירה, או הלבן בכיס: היריב מניח את הלבן איפה שנוח.</li><li>שתיים על שתיים: הקבוצות משחקות לסירוגין, ובכל פעם שהתור חוזר לקבוצה, בן הזוג השני משחק.</li><li>כשנגמרו הכדורים שלך, מכניסים את ה-8 ומנצחים. מי שמכניס את ה-8 מוקדם מדי, או יחד עם הלבן, מפסיד.</li></ul>
     <button id="rulesBack" class="quiet">חזרה</button></section>
 </main>
-<script src="v12/vendor/peerjs.js"></script>
-<script type="module" src="v12/js/main.js"></script>
+<script src="v13/vendor/peerjs.js"></script>
+<script type="module" src="v13/js/main.js"></script>
 </body>
 </html>
