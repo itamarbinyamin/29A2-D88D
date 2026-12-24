@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moto Riders</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d11"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Open city, wheelies, police, garage and races. A 3D motorbike game in the browser, with rooms for friends.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="chr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#b9bec3"/><stop offset=".52" stop-color="#8f959b"/><stop offset="1" stop-color="#eceff1"/></linearGradient>
+  <g id="iDisc" fill="none" stroke="currentColor"><circle cx="32" cy="32" r="20" stroke-width="5"/><circle cx="32" cy="32" r="8" stroke-width="4"/><g fill="currentColor" stroke="none"><circle cx="32" cy="19" r="1.7"/><circle cx="43.3" cy="25.5" r="1.7"/><circle cx="43.3" cy="38.5" r="1.7"/><circle cx="32" cy="45" r="1.7"/><circle cx="20.7" cy="38.5" r="1.7"/><circle cx="20.7" cy="25.5" r="1.7"/></g></g>
+  <g id="iCoin"><path d="M12 1l9.5 5.5v11L12 23l-9.5-5.500v-11z" fill="#ffc21a" stroke="none"/><path d="M15 8.500c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .8-3 2.3 0 3.2 6.2 1.6 6.2 5 0 1.5-1.4 2.5-3.2 2.5-1.5 0-2.7-.6-3.3-1.700M12 5.200v13.6" fill="none" stroke="#3a2a00" stroke-width="1.7"/></g>
+  <g id="iLamp" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 5c-5 0-7.5 3-7.5 7s2.5 7 7.5 7c1.8-4.6 1.8-9.4 0-14z" fill="currentColor"/><path d="M14 7l7-1.500M14.5 12H22M14 17l7 1.5"/></g>
+</defs></svg>
+
+<section id="hud" hidden>
+  <div class="rc" aria-label="Cash this ride"><svg viewBox="0 0 24 24"><use href="#iCoin"/></svg><b id="cashH">0</b></div>
+  <div class="tl"><div class="pos" id="pos" hidden><b id="posN">1</b><span id="posOf">/5</span></div><div class="lap"><span id="lapT"></span><b id="time">0:00.0</b><small id="best"></small></div></div>
+  <div id="job" hidden><b id="jobN"></b><span><i id="jobA"><svg viewBox="0 0 24 24"><path d="M12 2l8 19-8-5-8 5z" fill="currentColor" stroke="none"/></svg></i><em id="jobD"></em><u id="jobP"></u><strong id="jobT"></strong></span></div>
+  <canvas id="map" width="220" height="220"></canvas>
+  <div class="corner" id="corner"><svg viewBox="0 0 48 48" width="44" height="44"><path id="cPath" d="M16 42V24a10 10 0 0 1 10-10h10M28 5l10 9-10 9" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><b id="cSpd"></b></div>
+  <ol id="board"></ol><div class="stars" id="stars" aria-label="Wanted level"></div>
+  <div class="trk" id="trk"><b id="trkN"></b><span id="trkV"></span><small id="trkP"></small></div><div class="pop" id="pop" role="status"></div>
+  <div class="gauge"><canvas id="rpm" width="420" height="420"></canvas><div class="spd"><b id="spd">0</b><small>KM/H</small></div><div class="gear" id="gear">N</div></div>
+  <div id="msg" role="status"></div><div id="count"></div>
+  <div class="steer" id="steer"><div class="track"><i id="knob"></i></div></div>
+  <button class="ctl left" id="left" aria-label="Steer left"><svg viewBox="0 0 64 64"><path d="M39 13L21 32l18 19" class="ar"/></svg></button>
+  <button class="ctl right" id="right" aria-label="Steer right"><svg viewBox="0 0 64 64"><path d="M25 13l18 19-18 19" class="ar"/></svg></button>
+  <button class="ctl tur" id="tur" aria-label="Turbo"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28.5" fill="none" stroke="#fff" stroke-width="2" stroke-opacity=".12"/><circle id="turI" cx="32" cy="32" r="28.5" fill="none" stroke="#ffb02e" stroke-width="2.6" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 32 32)"/><path d="M36.500 14L21.500 34.500h8.600L27 50l15.500-21.500h-9z" fill="#f3f5f7" stroke="none"/></svg></button>
+  <button class="ctl whe" id="whe" aria-label="Wheelie"><img src="assets/ic_whe.webp" alt="" draggable="false"></button>
+  <button class="ctl stp" id="stp" aria-label="Stoppie, front wheel"><img src="assets/ic_stp.webp" alt="" draggable="false"></button>
+  <button class="ctl rear" id="rear" aria-label="Drift, rear brake"><img src="assets/ic_rear.webp" alt="" draggable="false"></button>
+  <button class="ctl brk" id="brk" aria-label="Brake"><img src="assets/ic_brk.webp" alt="" draggable="false"></button>
+  <button class="ctl gas" id="gas" aria-label="Throttle"><img src="assets/ic_gas.webp" alt="" draggable="false"></button>
+  <div class="edge"><button id="bMus" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v11" /><circle cx="6.5" cy="18" r="2.6" fill="currentColor"/><circle cx="16.5" cy="15.5" r="2.6" fill="currentColor"/></svg></button><button id="slo" aria-label="Slow motion"><i id="sloI"></i><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.500v4l2.6 2M9.5 2.500h5M12 2.500V6"/></svg></button><button id="bReset" aria-label="Back to the road"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.3-5.200M5 4v4h4"/></svg></button></div>
+  <button class="tb" id="bCam" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button class="tb" id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
+  
+</section>
+
+<div id="shop" hidden role="dialog" aria-labelledby="shN"><form id="shF"><button type="button" id="shX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke-width="3"/></svg></button>
+  <h2 id="shN"></h2><p>1000 KM/H jet bike. Yours for good on this device.</p><strong id="shP"></strong><div id="shPP"></div><button type="button" id="shPay"></button><small id="shM" role="status"></small><small class="kid">Under 18? Ask a parent before paying.</small>
+  <label for="shC">Paid already? Enter your code</label><div><input id="shC" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="XXXX-XXXX-XXXX"><button id="shOk">UNLOCK</button></div><small id="shE" role="status"></small></form></div>
+
+<main id="menu">
+  <header id="bar" hidden><button id="bBackT" aria-label="Back"><svg viewBox="0 0 32 32"><path d="M23 6v20L6 16z" fill="#fff" stroke="none"/></svg></button><h1 id="title">MAIN MENU</h1><span class="money"><b id="cashM">0</b><svg viewBox="0 0 24 24"><use href="#iCoin"/></svg></span><button id="bPlus" aria-label="Get free cash"><svg viewBox="0 0 32 32"><path d="M13 5h6v8h8v6h-8v8h-6v-8H5v-6h8z" fill="#6b5200" stroke="none"/></svg></button></header>
+
+  <div id="pLoad"><div class="logo"><i>MOTO</i><b>RIDERS</b></div><div class="lbar"><i id="barI"></i></div><p id="loadT">Loading the garage</p></div>
+
+  <div id="pHome" class="page" hidden>
+    <div class="logo sm"><img src="assets/ic_whe.webp" alt=""><i>MOTO</i><b>RIDERS</b></div>
+    <button id="bTouch">TOUCH SCREEN</button>
+    <button id="bExit" class="red" aria-label="Exit full screen"><svg viewBox="0 0 24 24"><path d="M10 4h10v16H10M10 8V4M10 20v-4M14 12H3M7 8l-4 4 4 4" stroke-width="2.4"/></svg></button>
+    <button id="bSet" class="gearb"><svg viewBox="0 0 48 48"><path d="M20.5 3h7l1.2 5.6 4.3 1.8 4.9-3 4.9 4.9-3 4.9 1.8 4.300L47 22.700v2.600l-5.4 1.2-1.8 4.3 3 4.9-4.9 4.9-4.9-3-4.3 1.800L27.5 45h-7l-1.2-5.6-4.3-1.8-4.9 3-4.9-4.9 3-4.9-1.8-4.300L1 25.300v-2.600l5.4-1.2 1.8-4.3-3-4.9 4.9-4.9 4.9 3 4.3-1.800z" fill="url(#chr)" stroke="none"/><circle cx="24" cy="24" r="8" fill="#2a2e32" stroke="none"/></svg>SETTINGS</button>
+  </div>
+
+  <div id="pGarage" class="page" hidden>
+    <div id="gNum"></div><div id="lock" hidden><svg viewBox="0 0 48 48"><path d="M14 22v-7a10 10 0 0 1 20 0v7" stroke="#fff" stroke-width="5"/><rect x="9" y="21" width="30" height="22" rx="4" fill="#fff" stroke="none"/><path d="M24 29v7" stroke="#b01212" stroke-width="4"/></svg></div>
+    <button class="chev l" id="gPrev" aria-label="Previous bike"><svg viewBox="0 0 40 90"><path d="M33 3L9 45l24 42" stroke-width="10" stroke-linecap="butt" stroke-linejoin="miter"/></svg></button><button class="chev r" id="gNext" aria-label="Next bike"><svg viewBox="0 0 40 90"><path d="M7 3l24 42L7 87" stroke-width="10" stroke-linecap="butt" stroke-linejoin="miter"/></svg></button>
+    <div id="gStats"><div><svg viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/></svg><span>SPEED</span><i><b id="stS"></b></i></div><div><svg viewBox="0 0 64 64" style="stroke-width:4"><use href="#iDisc"/></svg><span>BRAKE</span><i><b id="stB"></b></i></div><div><svg viewBox="0 0 24 24"><path d="M5 12l7-7 7 7M5 19l7-7 7 7"/></svg><span>POWER</span><i><b id="stP"></b></i></div></div>
+    <div id="gName"></div><div id="price" hidden>PRICE: <b id="priceN"></b></div>
+    <button class="silver" id="bCust">CUSTOMIZE<svg viewBox="0 0 64 40"><path d="M8 14h6l3-5h16l3 5h6v5h4v-4h5v16h-5v-4h-4v6H20l-5-5H8v-5H4v5H1V14h3v5h4zM18 5h14" fill="#3b4045" stroke="#3b4045" stroke-width="2"/><path d="M62 10a8 8 0 0 1-10 9L39 34a4 4 0 0 1-6-6l14-13a8 8 0 0 1 9-10l-4 5 1 4 4 1z" fill="#24282c" stroke="#d5d9dc" stroke-width="1.5"/></svg></button>
+    <button id="bAdC" class="adg"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 8.5v7l6-3.500z" fill="currentColor" stroke="none"/></svg>+1500</button><button id="bTry" class="adg try" hidden><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 8.5v7l6-3.500z" fill="currentColor" stroke="none"/></svg>FREE RIDE</button>
+    <button class="buy" id="bBuy" hidden>BUY<svg viewBox="0 0 32 28"><path d="M2 3h5l4 15h14l4-11H9" stroke-width="3"/><circle cx="13" cy="24" r="2.4" fill="currentColor"/><circle cx="23" cy="24" r="2.4" fill="currentColor"/></svg></button>
+    <button id="bGlitch" aria-hidden="true" tabindex="-1"></button><button class="next" id="bNext">NEXT<svg viewBox="0 0 24 24"><path d="M5 3v18l16-9z" fill="currentColor" stroke="none"/></svg></button>
+  </div>
+
+  <div id="pTune" class="page" hidden><div id="tiles"></div></div>
+
+  <div id="pPick" class="page" hidden>
+    <div id="pTile"></div><div id="side"></div><div id="ctlP"></div>
+    <div id="swa" role="radiogroup" aria-label="Smoke colour" hidden></div><div id="sv" role="slider" aria-label="Shade"><i id="svH"></i></div><div id="hue" role="slider" aria-label="Colour"><i id="hueH"></i></div><div id="strip" hidden></div>
+  </div>
+
+  <div id="pMode" class="page" hidden><div class="cards">
+    <button id="bFree" style="--g:url(assets/m_city.webp)"><b>CITY</b><span>Free ride, stunts, police</span></button>
+    <button id="bSolo" style="--g:url(assets/m_race.webp)"><b>ISLAND RACE</b><span>Against five riders</span></button>
+    <button id="bIsland" style="--g:url(assets/m_island.webp)"><b>ISLAND</b><span>Open road, best lap</span></button>
+    <button id="bStrip" style="--g:url(assets/m_strip.webp)"><b>SPEED STRIP</b><span>Endless runway, top speed</span></button>
+    <button id="bMulti" style="--g:url(assets/m_multi.webp)"><b>FRIENDS</b><span>Private room with a code</span></button>
+  </div></div>
+
+  <div class="panel" id="pMulti" hidden>
+    <label class="f">Your name<input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Rider name"></label>
+    <button class="btn main" id="bCreate">CREATE ROOM</button>
+    <div class="row"><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code" aria-label="Room code"><button class="btn" id="bJoin">JOIN</button></div>
+  </div>
+
+  <div class="panel" id="pRoom" hidden>
+    <div class="codebox"><small>Room code</small><b id="rCode"></b><button class="btn" id="bShare">Invite</button></div>
+    <ul id="players"></ul><p id="net" class="hint"></p>
+    <div id="hostOpt"><div class="seg" id="segMap" role="radiogroup" aria-label="Map"></div><div class="seg" id="segLaps" role="radiogroup" aria-label="Laps"></div><div class="seg" id="segTime" role="radiogroup" aria-label="Time of day"></div></div>
+    <button class="btn main" id="bStart">START</button>
+    <div class="row"><button class="btn" id="bRide">Free ride</button><button class="btn" id="bGar2">Garage</button><button class="btn quiet" id="bLeave">Leave</button></div>
+  </div>
+
+  <div class="panel" id="pPause" hidden>
+    <h2 id="pauseT">PAUSED</h2><button class="btn main" id="bResume">Resume</button><button class="btn" id="bAgain">Restart</button><button class="btn" id="bSet2">Settings</button><button class="btn quiet" id="bQuit">Main menu</button>
+  </div>
+
+  <div class="panel" id="pSet" hidden>
+        <div class="f">Steering<div class="seg" id="segSteer"></div></div><div class="f">Steering help<div class="seg" id="segAssist"></div></div><div class="f">Wheelie and jump help<div class="seg" id="segAid"></div></div><div class="f">Police<div class="seg" id="segCops"></div></div><div class="f">Throttle<div class="seg" id="segGas"></div></div>
+    <div class="f">Graphics<div class="seg" id="segQ"></div></div><p class="gfx" id="gfxNow">Full detail</p><div class="f">Time of day<div class="seg" id="segT2"></div></div><div class="f">Sound<div class="seg" id="segSnd"></div></div>
+    <button class="btn main" id="bBack">Close</button>
+  </div>
+
+  <div class="panel" id="pEnd" hidden><h2 id="endT">RESULTS</h2><ol id="res"></ol><button class="btn main" id="bEndAgain">Race again</button><button class="btn quiet" id="bEndQuit">Back</button></div>
+</main>
+<div id="rot"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M8 3.5a9 9 0 0 1 8 0M16 20.5a9 9 0 0 1-8 0"/></svg><p>Turn your phone sideways</p><button class="btn" id="bRot">Play upright</button></div>
+<div id="toast" role="status"></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

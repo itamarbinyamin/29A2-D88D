@@ -1,0 +1,8 @@
+{
+  "name": "riders-moto",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "esbuild src/main.js --bundle --minify --format=esm --target=es2021 --outfile=game.js" },
+  "dependencies": { "mqtt": "5.18.1", "peerjs": "1.5.5", "three": "0.188.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
