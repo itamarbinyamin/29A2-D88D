@@ -7,14 +7,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#120a07">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="v13/icon.png"><link rel="apple-touch-icon" href="v13/icon.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="v14/icon.png"><link rel="apple-touch-icon" href="v14/icon.png">
 <script>
 // Every file must come from the same version: a mix of old and new ones breaks the game. So on the web all files are
 // loaded from one place that never changes, and while it loads the page looks for a newer version and moves to it.
 //   github.io         tools/site.sh gives each version a folder of its own, and writes SITE and the addresses below.
 //   raw.githack.com   the older address; one commit is one version. It sends people on to the site.
 (() => {
-  const RELEASE = [13, 'f4473d73789d1e37b522db1bb9f3ffbf51b90d71'], SITE = ['v13/', 'a-9eefc50a/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
+  const RELEASE = [14, 'a7bbc222a532e5d0ad0e6943628454ef1d90801a'], SITE = ['v14/', 'a-9eefc50a/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
   const from = (dir, manifest) => { document.querySelector('[rel=manifest]').href = manifest; document.head.appendChild(document.createElement('base')).href = dir; };
   const read = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => t.match(/RELEASE = \[(\d+), '([0-9a-f]{40})'\]/) || [0, 0, '']);
   const go = f => { if (!window.started) { f(); return new Promise(() => {}); } };          // never in the middle of a game
@@ -39,7 +39,7 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="v13/css/style.css">
+<link rel="stylesheet" href="v14/css/style.css">
 </head>
 <body class="loading">
 <canvas id="view" aria-label="שולחן הביליארד"></canvas><div id="edge"></div>
@@ -92,6 +92,14 @@
     <button class="back quiet">חזרה</button>
   </section>
 
+  <section id="sDesign" class="sheet" hidden>
+    <div id="dTabs" class="scroll" role="toolbar" aria-label="חלקי המקל"></div>
+    <div id="dParts" class="scroll"></div>
+    <div class="row"><button id="dSave" class="big"></button><button id="dDice" class="second">הפתעה</button></div>
+    <p id="dNote" class="note" role="status"></p>
+    <button id="dBack" class="quiet">חזרה לחנות</button>
+  </section>
+
   <section id="sGoals" class="sheet long" hidden><h2>אתגרים והישגים</h2><div id="goalBox"></div><button class="back quiet">חזרה</button></section>
 
   <section id="sMe" class="sheet long" hidden>
@@ -106,6 +114,8 @@
     <label for="setSens">מהירות הכיוון בגרירה</label><input id="setSens" type="range" min="40" max="200">
     <span class="lab">איכות התמונה</span><div id="setQuality" class="row pickone"><button data-q="low">חיסכון</button><button data-q="auto">אוטומטי</button><button data-q="high">מרבית</button></div>
     <label class="check"><span>רטט</span><input id="set-buzz" type="checkbox"></label>
+    <label class="check"><span>קריין</span><input id="set-voice" type="checkbox"></label>
+    <p id="voiceNote" class="note" hidden>במכשיר הזה אין קול בעברית, ולכן הקריין שקט. אפשר להוסיף קול כזה בהגדרות של הטלפון.</p>
     <label class="check"><span>קווים קצרים אחרי הפגיעה</span><input id="set-lines" type="checkbox"></label>
     <label class="check"><span>מקל העוצמה בצד שמאל</span><input id="set-lefty" type="checkbox"></label>
     <a href="privacy.html" target="_blank" rel="noopener" class="plain">פרטיות</a>
@@ -164,7 +174,7 @@
     <ul class="rules"><li>אחרי הפתיחה, מי שמכניס ראשון כדור קובע: מלאים (1 עד 7) או פסים (9 עד 15).</li><li>קודם פוגעים בכדור מהקבוצה שלך. אחרי הפגיעה, כדור כלשהו צריך להיכנס או לגעת בדופן.</li><li>הכנסת כדור שלך? התור נשאר אצלך.</li><li>עבירה, או הלבן בכיס: היריב מניח את הלבן איפה שנוח.</li><li>שתיים על שתיים: הקבוצות משחקות לסירוגין, ובכל פעם שהתור חוזר לקבוצה, בן הזוג השני משחק.</li><li>כשנגמרו הכדורים שלך, מכניסים את ה-8 ומנצחים. מי שמכניס את ה-8 מוקדם מדי, או יחד עם הלבן, מפסיד.</li></ul>
     <button id="rulesBack" class="quiet">חזרה</button></section>
 </main>
-<script src="v13/vendor/peerjs.js"></script>
-<script type="module" src="v13/js/main.js"></script>
+<script src="v14/vendor/peerjs.js"></script>
+<script type="module" src="v14/js/main.js"></script>
 </body>
 </html>
