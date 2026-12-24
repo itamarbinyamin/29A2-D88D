@@ -21,7 +21,7 @@ import { Input } from './input.js';
 const $ = id => document.getElementById(id), qs = new URLSearchParams(location.search), BASE = new URL('assets/', document.baseURI).href;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('moto.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('moto.' + k, JSON.stringify(v)); } catch { } } };
 const coarse = matchMedia('(pointer:coarse)').matches;
-const opt = Object.assign({ steer: 'btn', assist: 1, aid: 1, cops: true, auto: false, q: 'high', time: 'day', snd: true, cam: 0, laps: 1, map: 'city' }, store.get('opt', {}));
+const opt = Object.assign({ steer: 'btn', assist: 0, aid: 1, cops: true, auto: false, q: 'high', time: 'day', snd: true, cam: 0, laps: 1, map: 'city' }, store.get('opt', {})); if (!opt.v2) { opt.v2 = 1; opt.assist = 0; } // the bike only turns when you turn it
 const saveOpt = () => store.set('opt', opt);
 const QUAL = { low: { low: true, shadow: 0, aniso: 2, grass: 0, pr: 1, post: false }, mid: { shadow: 1024, aniso: 4, grass: 16000, pr: 1.5, post: true }, high: { ao: 1, shadow: 2048, aniso: 8, grass: 34000, pr: 2, post: true } };
 const q = QUAL[qs.get('q') || opt.q] || QUAL.mid;

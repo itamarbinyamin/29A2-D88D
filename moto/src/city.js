@@ -24,11 +24,14 @@ export class Loop {
   at(t, o = {}) { t = ((t % this.T) + this.T) % this.T; let a = 0, b = this.t.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (this.t[m] <= t) a = m; else b = m; } const P = this.pts, p = P[a], q = P[(a + 1) % P.length], f = (t - this.t[a]) / (this.t[a + 1] - this.t[a]); o.x = lerp(p[0], q[0], f); o.z = lerp(p[1], q[1], f); o.yaw = p[2] + wrap(q[2] - p[2]) * f; o.v = lerp(this.v[a], this.v[(a + 1) % P.length], f); return o; }
 }
 
+// sharp crests and gullies on the high ground
+const ridged = (x, z) => (1 - Math.abs(2 * fbm(x / 230 + 3, z / 230 - 5, 4) - .94)) ** 3 * 50 + (fbm(x / 41 - 8, z / 41 + 2, 3) - .44) * 15;
+
 export class City {
   constructor() {
     this.sea = -1.2; this.blocks = []; this.buildings = []; this.ramps = []; this.grid = new Map(); this.posts = []; this.boxes = [];
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x0 = X0 + i * BX + HALF, z0 = Z0 + j * BZ + HALF; this.blocks.push({ i, j, x0, z0, x1: x0 + BX - 2 * HALF, z1: z0 + BZ - 2 * HALF, type: PLAN[j][i] }); }
-    this._build(); this._ramps(); this._street(); this._loops(); this.spawn = { x: X0 + 3.62 * BX, z: Z0 + 5.70 * BZ, yaw: -Math.PI / 2 }; this.addBox(PY.x - PY.r, PY.z - PY.r, PY.x + PY.r, PY.z + PY.r, 7);
+    this._build(); this._ramps(); this._street(); this._props(); this._loops(); this.spawn = { x: X0 + 3.62 * BX, z: Z0 + 5.70 * BZ, yaw: -Math.PI / 2 }; this.addBox(PY.x - PY.r, PY.z - PY.r, PY.x + PY.r, PY.z + PY.r, 7);
   }
   _hash(x0, z0, x1, z1, o) { for (let a = Math.floor(x0 / 24); a <= Math.floor(x1 / 24); a++) for (let b = Math.floor(z0 / 24); b <= Math.floor(z1 / 24); b++) { const k = a * 4096 + b; (this.grid.get(k) || this.grid.set(k, []).get(k)).push(o); } }
   addBox(x0, z0, x1, z1, h = 99, base = 0) { this._hash(x0 - 1, z0 - 1, x1 + 1, z1 + 1, { x0, z0, x1, z1, h: base + h }); }
@@ -82,6 +85,13 @@ export class City {
     // parked cars: the car park and the plaza
     this.parked = []; for (const b of this.blocks) if (b.type === 'L' || b.type === 'G') { const rows = b.type === 'L' ? [b.z0 + 13, b.z1 - 13] : [b.z0 + 15]; for (const z of rows) for (let x = b.x0 + 14; x < b.x1 - 12; x += 3.1) if (R() < (b.type === 'L' ? .55 : .35) && !(b.type === 'G' && Math.abs(x - (b.x0 + b.x1) / 2) < 22)) { const c = { x, z, yaw: Math.PI / 2 * (R() < .5 ? 1 : -1), kind: Math.floor(R() * 4), col: Math.floor(R() * 9) }; this.parked.push(c); this.addBox(x - .95, z - 2.35, x + .95, z + 2.35, 1.4); } }
   }
+  _props() { // small things on the pavements; the solid ones stop a bike
+    const R = mulberry(61), near = (x, z) => this.grid.get(Math.floor(x / 24) * 4096 + Math.floor(z / 24))?.some(q => q.c && Math.hypot(q.x - x, q.z - z) < 1.7 || !q.c && !q.ramp && x > q.x0 - .5 && x < q.x1 + .5 && z > q.z0 - .5 && z < q.z1 + .5); this.props = { bin: [], bench: [], planter: [], meter: [], cafe: [] };
+    const add = (k, x, z, r, solid) => { if (near(x, z)) return; this.props[k].push({ x, z, r, v: R() }); if (solid) this.addPost(x, z, solid); };
+    for (const b of this.blocks) { if ('JK'.includes(b.type)) continue; const side = (x, z, r) => { const u = R(); if (u < .22) add('bin', x, z, r, .3); else if (u < .42) add('bench', x, z, r, .55); else if (u < .60) add('planter', x, z, r, .6); else if (u < .80) add('meter', x, z, r, .1); };
+      for (let x = b.x0 + 8; x < b.x1 - 7; x += 5.5) { side(x, b.z0 + 1.15, 0); side(x, b.z1 - 1.15, Math.PI); } for (let z = b.z0 + 8; z < b.z1 - 7; z += 5.5) { side(b.x0 + 1.15, z, Math.PI / 2); side(b.x1 - 1.15, z, -Math.PI / 2); } }
+    for (const b of this.buildings) if (b.shop && b.z0 - b.b.z0 < 5 && R() < .45) { const x = lerp(b.x0 + 2, b.x1 - 2, R()); for (const o of [-1.1, 1.1]) add('cafe', x + o, b.z0 - 1.1, R() * 6, .35); }
+  }
   _loops() { // every loop only turns right around its own set of blocks, so streams never cross
     const R = mulberry(17), used = new Set(), key = (i, j) => i * 10 + j; this.loops = []; const sizes = [[2, 2], [2, 1], [1, 2], [1, 1]];
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { if (used.has(key(i, j))) continue; const S = sizes.slice().sort(() => R() - .6); for (const [w, h] of S.concat([[1, 1]])) { let ok = i + w <= NX && j + h <= NZ; for (let a = 0; a < w && ok; a++) for (let b = 0; b < h; b++) if (used.has(key(i + a, j + b))) ok = false; if (!ok) continue; for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) used.add(key(i + a, j + b)); const o = 5.4, l = new Loop(X0 + i * BX + o, Z0 + j * BZ + o, X0 + (i + w) * BX - o, Z0 + (j + h) * BZ - o, 6.5, 12.5, 5.2); l.n = Math.max(1, Math.round(l.T / 22)); this.loops.push(l); break; } }
@@ -89,7 +99,7 @@ export class City {
   }
 
   // --- geometry queries ---
-  base(x, z) { const d = ringD(x, z), dip = smooth(-330, -400, z) * (3.2 + 2.6 * Math.sin(x / 95)); if (d < 12) return dip; const south = smooth(60, 330, z), e = d - 12; return dip + lerp(smooth(4, 170, e) * (18 + fbm(x / 150 + 7, z / 150, 4) * 95) + (fbm(x / 17, z / 17, 2) - .4) * 2 * smooth(3, 20, e), -smooth(14, 60, e) * 9, south); }
+  base(x, z) { const d = ringD(x, z), dip = smooth(-330, -400, z) * (3.2 + 2.6 * Math.sin(x / 95)); if (d < 12) return dip; const south = smooth(60, 330, z), e = d - 12; return dip + lerp(smooth(4, 170, e) * (18 + fbm(x / 150 + 7, z / 150, 4) * 95) + (fbm(x / 17, z / 17, 2) - .4) * 2 * smooth(3, 20, e) + ridged(x, z) * smooth(50, 230, e), -smooth(14, 60, e) * 9, south); }
   // which strip are we on: distance to the nearest street centre in each direction
   locate(x, z, _h, o = {}) {
     o.i = 0; o.s = 0; o.d = ringD(x, z); const i = Math.round((x - X0) / BX), j = Math.round((z - Z0) / BZ), dx = x - (X0 + i * BX), dz = z - (Z0 + j * BZ), inG = x > X0 - HALF && x < X1 + HALF && z > Z0 - HALF && z < Z1 + HALF;
