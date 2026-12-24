@@ -11,7 +11,7 @@ const NAMES = ['pelvis', 'chest', 'head', 'uarmL', 'farmL', 'handL', 'uarmR', 'f
 export const COLORS = ['#1261e0', '#d3121b', '#f2b300', '#11a14a', '#ff6a13', '#f0f2f4', '#5b16c9', '#23272e', '#12b5a5', '#ff3d94', '#35e05a', '#4a0d16', '#8d949c', '#0c2a5e'];
 export const RIMS = ['#f4f5f6', '#15171a', '#c9a227', '#d3121b', '#1261e0', '#2fbf4a', '#ff6a13'];
 // everything a player can change on bike and rider. f/rf: 0 gloss, 1 matte, 2 chameleon; br/rr: reflection 0..1; lm 0 steady 1 blink 2 strobe 3 alternate
-export const LOOK = { c: '#2a0f5c', c2: '#f2f4f6', p: 'solid', f: 0, br: .5, r: '#f4f5f6', rf: 0, rr: .4, lc: '#ffffff', lm: 0, lt: .4, fl: 0, sc: '#ffffff', sr: 0, h: '#0a0a0c', s: '#111215', j: '#8fa3c4', sh: '#d8101c', rd: 0 };
+export const LOOK = { c: '#2a0f5c', c2: '#f2f4f6', p: 'solid', f: 0, br: .5, r: '#f4f5f6', rf: 0, rr: .4, lc: '#ffffff', lm: 0, lt: .4, fl: 0, sc: '#ffffff', sr: 0, h: '#0a0a0c', s: '#a8141a', j: '#8fa3c4', sh: '#d8101c', rd: 0 };
 export function cleanLook(k, base = LOOK) { const o = {}, K = k && typeof k === 'object' ? k : {}; for (const n in LOOK) { const d = base[n] ?? LOOK[n], v = K[n]; if (n === 'p') o.p = PATS.includes(v) ? v : d; else if (typeof LOOK[n] === 'string') o[n] = /^#[0-9a-f]{6}$/i.test(v) ? v : d; else { const mx = { f: 2, rf: 2, lm: 3, fl: 1, sr: 1, rd: 1 }[n]; o[n] = Number.isFinite(v) ? clamp(mx ? Math.round(v) : v, 0, mx || 1) : d; } } return o; }
 const NOISE = `vec3 hueRot(vec3 c,float a){vec3 k=vec3(.57735);float o=cos(a);return max(vec3(0.),c*o+cross(k,c)*sin(a)+k*dot(k,c)*(1.-o));}`;
 // position and normal in bike space, shared by all copies of a mesh: paint and lamps are mapped from them
