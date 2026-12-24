@@ -20,7 +20,7 @@ export async function secrets(code) {
 }
 
 // One relay: stays connected by itself, hears one address and can speak to any other in the room.
-class Line {
+export class Line {
   constructor(url, { key, topic }, me, hear) {
     this.url = url; this.key = key; this.topic = topic; this.me = me; this.hear = hear; this.fails = 0; this.outQ = this.inQ = Promise.resolve();
     this.timer = setInterval(() => this.check(), 4000); this.open();

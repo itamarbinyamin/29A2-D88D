@@ -42,7 +42,7 @@ const GOALS = [
   { key: 'stage', n: [1, 1, 2], text: n => n === 1 ? 'לנצח שלב במסע' : `לנצח ${n} שלבים במסע` },
   { key: 'stars', n: [2, 4, 6], text: n => `לאסוף ${n} כוכבים באימון` },
   { key: 'banks', n: [1, 1, 2], text: n => n === 1 ? 'להכניס כדור דרך הדופן' : `להכניס ${n} כדורים דרך הדופן` },
-  { key: 'friends', n: [1, 1, 2], text: n => n === 1 ? 'לשחק משחק עם חבר' : `לשחק ${n} משחקים עם חברים` },
+  { key: 'friends', n: [1, 1, 2], text: n => n === 1 ? 'לשחק משחק ברשת' : `לשחק ${n} משחקים ברשת` },
   { key: 'matches', n: [2, 3, 4], text: n => `לסיים ${n} משחקים` },
 ];
 const PAY = [60, 90, 130];
@@ -76,8 +76,8 @@ export const ACHIEVEMENTS = [
   { id: 'bank10', name: 'חכם על הדפנות', text: 'להכניס 10 כדורים דרך הדופן', of: 10, at: S('banks'), coins: 400 },
   { id: 'clean', name: 'בלי טעויות', text: 'לנצח בלי אף עבירה', of: 1, at: S('cleanWins'), coins: 150 },
   { id: 'hard', name: 'אגוז קשה', text: 'לנצח את המחשב ברמה קשה', of: 1, at: S('hardWins'), coins: 300 },
-  { id: 'friend', name: 'משחק חברי', text: 'לסיים משחק עם חברים', of: 1, at: S('friends'), coins: 100 },
-  { id: 'friend10', name: 'חבורה', text: 'לסיים 10 משחקים עם חברים', of: 10, at: S('friends'), coins: 400 },
+  { id: 'friend', name: 'מול בן אדם', text: 'לסיים משחק ברשת', of: 1, at: S('friends'), coins: 100 },
+  { id: 'friend10', name: 'חבורה', text: 'לסיים 10 משחקים ברשת', of: 10, at: S('friends'), coins: 400 },
   { id: 'duo', name: 'צוות מנצח', text: 'לנצח בשתיים על שתיים', of: 1, at: S('duoWins'), coins: 200 },
   { id: 'half', name: 'באמצע הדרך', text: 'לסיים 6 שלבים במסע', of: 6, at: me => me.stars.filter(Boolean).length, coins: 300 },
   { id: 'journey', name: 'האלוף', text: 'לסיים את כל המסע', of: 12, at: me => me.stars.filter(Boolean).length, coins: 1000 },

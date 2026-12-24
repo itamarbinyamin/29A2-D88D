@@ -128,7 +128,7 @@ export class UI {
   sMe() {
     const me = this.me, s = me.stats, l = P.levelOf(me.xp), pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '-'; $('myName').value = this.on.name() || '';
     $('meTop').replaceChildren(face(me.use.face, 76), h('div', h('b', 'רמה ' + l.level), bar(l.at, l.of), ratio(l.at, l.of, ' לרמה הבאה'), button('small', () => { this.tab = 'face'; this.on.show('sShop'); }, 'לבחור סמל')));
-    $('stats').replaceChildren(...[['משחקים', num(s.matches)], ['ניצחונות', num(s.wins)], ['אחוז ניצחונות', pct(s.wins, s.matches)], ['דיוק: מכות שהכניסו', pct(s.potShots, s.shots)], ['כדורים שנכנסו', num(s.pots)], ['הרצף הכי טוב', num(s.run)], ['דרך הדופן', num(s.banks)], ['ניצחונות בלי עבירה', num(s.cleanWins)], ['משחקים עם חברים', num(s.friends)], ['כוכבים במסע', `${me.stars.reduce((a, b) => a + b, 0)} / 36`], ['מקלות באוסף', `${me.own.cue.length} / ${CUES.length}`], ['מטבעות שהורווחו', num(s.earned)]].map(([k, v]) => h('div', h('b', v), h('small', k))));
+    $('stats').replaceChildren(...[['משחקים', num(s.matches)], ['ניצחונות', num(s.wins)], ['אחוז ניצחונות', pct(s.wins, s.matches)], ['דיוק: מכות שהכניסו', pct(s.potShots, s.shots)], ['כדורים שנכנסו', num(s.pots)], ['הרצף הכי טוב', num(s.run)], ['דרך הדופן', num(s.banks)], ['ניצחונות בלי עבירה', num(s.cleanWins)], ['משחקים ברשת', num(s.friends)], ['כוכבים במסע', `${me.stars.reduce((a, b) => a + b, 0)} / 36`], ['מקלות באוסף', `${me.own.cue.length} / ${CUES.length}`], ['מטבעות שהורווחו', num(s.earned)]].map(([k, v]) => h('div', h('b', v), h('small', k))));
   }
 
   sSet() {
