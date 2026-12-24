@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF, RAIL_AT, WORLD, START_S, mulberry, fbm, noise, smooth, clamp } from './track.js';
 
 export const TIMES = {
-  day:    { name: 'Day', el: 50, sunGlow: 1.3, sun: 0xfff1dc, sunI: 3.9, env: .56, fog: 0xb9c8da, fogD: .00030, sky: 2.0, tree: [1.12, 1.08, 1.0], exposure: .98, sea: 0x0b3350, wet: .5 },
+  day:    { name: 'Day', el: 50, sunGlow: 1.3, sun: 0xffeace, sunI: 4.7, env: .60, fog: 0xb9c8da, fogD: .00030, sky: 2.0, tree: [1.36, 1.26, .92], exposure: 1.0, sea: 0x0b3350, wet: .5 },
   sunset: { name: 'Sunset', el: 11, sunGlow: 3.2, sun: 0xffb070, sunI: 3.9, env: .95, fog: 0xc9bfb0, fogD: .00050, sky: 1.5, tree: [1.05, .84, .64], exposure: 1.16, sea: 0x103040, wet: .5 },
   rain:   { name: 'Rain', el: 42, sun: 0xdfe6ee, sunI: .5, env: .42, fog: 0x6f7b88, fogD: .0014, sky: .62, tree: [.62, .66, .68], exposure: 1.02, sea: 0x24343f, wet: 1 },
   night:  { name: 'Night', el: 38, sunGlow: .10, sun: 0xa9c4ff, sunI: .42, env: .42, fog: 0x0e1420, fogD: .00085, sky: .22, tree: [.13, .15, .19], exposure: 1.18, sea: 0x03080f, night: 1, wet: .75 },
@@ -37,7 +37,9 @@ export class World {
   onTime(t) { this.scene.environmentIntensity = t.env * (t.night ? 1 : t.wet === 1 ? 1.3 : t.el < 20 ? 1.2 : 2.15); if (!this.q.low) { const p = this.track.at(START_S - 10, 0); this.mirP = new THREE.Vector3(p.x, p.y + 5, p.z); this._mirror(); } }
   _mirror() { // one picture of the town from the main square, used by everything made of glass
     const r = this.r, rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), c = new THREE.CubeCamera(1, 5000, rt); c.position.copy(this.mirP || new THREE.Vector3(-60, 24, 215)); this.scene.add(c); const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; if (this.near3) this.near3.u.nearR.value = 0; for (const m of this.glassMats || []) { m.envMap = null; m.needsUpdate = true; } c.update(r, this.scene); r.shadowMap.autoUpdate = sh; if (this.near3) this.near3.last.x = 1e9; c.removeFromParent(); const pm = new THREE.PMREMGenerator(r), e = pm.fromCubemap(rt.texture); pm.dispose(); rt.dispose(); this.mirror?.dispose(); this.mirror = e; for (const m of this.glassMats || []) { m.envMap = e.texture; m.envMapIntensity = this.night.value ? 1.4 : 1.9; m.needsUpdate = true; } for (const m of this.carMats || []) { m.envMap = e.texture; m.envMapIntensity = this.night.value ? 1.1 : 1.5; m.needsUpdate = true; } }
-  activate() { this.r.toneMappingExposure = this.timeCfg.exposure; }
+  activate() { this.r.toneMappingExposure = this.timeCfg.exposure * this.lift; }
+  get envTint() { return [1.24, 1, .74]; }
+  get lift() { return this.giAt || this.timeCfg.night ? 1 : 1.16; } // open country is shot a little brighter than the streets
 
   _sun() {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = this.q.shadow > 0; this.scene.add(this.sun, this.sun.target);
