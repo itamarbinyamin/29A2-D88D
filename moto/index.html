@@ -41,6 +41,10 @@
   
 </section>
 
+<div id="shop" hidden role="dialog" aria-labelledby="shN"><form id="shF"><button type="button" id="shX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke-width="3"/></svg></button>
+  <h2 id="shN"></h2><p>1000 KM/H jet bike. Yours for good on this device.</p><strong id="shP"></strong><button type="button" id="shPay"></button>
+  <label for="shC">Paid already? Enter your code</label><div><input id="shC" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="XXXX-XXXX-XXXX"><button id="shOk">UNLOCK</button></div><small id="shE" role="status"></small></form></div>
+
 <main id="menu">
   <header id="bar" hidden><button id="bBackT" aria-label="Back"><svg viewBox="0 0 32 32"><path d="M23 6v20L6 16z" fill="#fff" stroke="none"/></svg></button><h1 id="title">MAIN MENU</h1><span class="money"><b id="cashM">0</b><svg viewBox="0 0 24 24"><use href="#iCoin"/></svg></span><button id="bPlus" aria-label="Get free cash"><svg viewBox="0 0 32 32"><path d="M13 5h6v8h8v6h-8v8h-6v-8H5v-6h8z" fill="#6b5200" stroke="none"/></svg></button></header>
 
@@ -59,6 +63,7 @@
     <div id="gStats"><div><svg viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0M12 14l4-5"/></svg><span>SPEED</span><i><b id="stS"></b></i></div><div><svg viewBox="0 0 64 64" style="stroke-width:4"><use href="#iDisc"/></svg><span>BRAKE</span><i><b id="stB"></b></i></div><div><svg viewBox="0 0 24 24"><path d="M5 12l7-7 7 7M5 19l7-7 7 7"/></svg><span>POWER</span><i><b id="stP"></b></i></div></div>
     <div id="gName"></div><div id="price" hidden>PRICE: <b id="priceN"></b></div>
     <button class="silver" id="bCust">CUSTOMIZE<svg viewBox="0 0 64 40"><path d="M8 14h6l3-5h16l3 5h6v5h4v-4h5v16h-5v-4h-4v6H20l-5-5H8v-5H4v5H1V14h3v5h4zM18 5h14" fill="#3b4045" stroke="#3b4045" stroke-width="2"/><path d="M62 10a8 8 0 0 1-10 9L39 34a4 4 0 0 1-6-6l14-13a8 8 0 0 1 9-10l-4 5 1 4 4 1z" fill="#24282c" stroke="#d5d9dc" stroke-width="1.5"/></svg></button>
+    <button id="bAdC" class="adg"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 8.5v7l6-3.500z" fill="currentColor" stroke="none"/></svg>+1500</button><button id="bTry" class="adg try" hidden><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 8.5v7l6-3.500z" fill="currentColor" stroke="none"/></svg>FREE RIDE</button>
     <button class="buy" id="bBuy" hidden>BUY<svg viewBox="0 0 32 28"><path d="M2 3h5l4 15h14l4-11H9" stroke-width="3"/><circle cx="13" cy="24" r="2.4" fill="currentColor"/><circle cx="23" cy="24" r="2.4" fill="currentColor"/></svg></button>
     <button id="bGlitch" aria-hidden="true" tabindex="-1"></button><button class="next" id="bNext">NEXT<svg viewBox="0 0 24 24"><path d="M5 3v18l16-9z" fill="currentColor" stroke="none"/></svg></button>
   </div>
@@ -74,6 +79,7 @@
     <button id="bFree" style="--g:url(assets/m_city.webp)"><b>CITY</b><span>Free ride, stunts, police</span></button>
     <button id="bSolo" style="--g:url(assets/m_race.webp)"><b>ISLAND RACE</b><span>Against five riders</span></button>
     <button id="bIsland" style="--g:url(assets/m_island.webp)"><b>ISLAND</b><span>Open road, best lap</span></button>
+    <button id="bStrip" style="--g:url(assets/m_strip.webp)"><b>SPEED STRIP</b><span>Endless runway, top speed</span></button>
     <button id="bMulti" style="--g:url(assets/m_multi.webp)"><b>FRIENDS</b><span>Private room with a code</span></button>
   </div></div>
 

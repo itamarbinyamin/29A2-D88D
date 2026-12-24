@@ -17,7 +17,7 @@ export class BikeSim {
     this.map.locate(this.x, this.z, -1, this.loc); this.y = this.map.height(this.x, this.z, this.loc); this.s = this.loc.s; return this;
   }
   ground(x, z, hint) { return this.map.height(x, z, this.map.locate(x, z, hint, this._l)); }
-  _boosted() { const s = this.spec, k = Math.round(this.bst * 8) / 8; if (this._bs !== s || this._bk !== k) { this._bs = s; this._bk = k; this._bo = { ...s, kw: s.kw * (1 + 1.1 * k), vg: s.vg.map(v => v * (1 + .16 * k)) }; } return this._bo; }
+  _boosted() { const s = this.spec, k = Math.round(this.bst * 8) / 8; if (this._bs !== s || this._bk !== k) { this._bs = s; this._bk = k; this._bo = { ...s, kw: s.kw * (1 + 1.1 * k), vg: s.vg.map(v => v * (1 + (s.jet ? 0 : .16) * k)) }; } return this._bo; }
   get heading() { return this.yaw + this.drift; }
 
   // inp: throttle brake steer, plus wheelie / stoppie / rear (buttons, 0..1)
@@ -39,14 +39,14 @@ export class BikeSim {
 
     // --- longitudinal ---
     const latG = Math.abs(Math.tan(this.lean)), grip = Math.sqrt(Math.max(.05, 1 - Math.min(.96, (latG / mu) ** 2))) * mu * M * G, vg = S.vg[this.gear - 1], rf = Math.max(n, launch, idle * 1.5);
-    let drive = this.shiftT > 0 ? drive0(this) : N === 1 ? Math.min(S.kw * 930 / Math.max(v, 4.5), M * 3.6) * (n > 1 ? 0 : 1) : S.kw * 1000 * .93 * tq(rf) / PN / vg; drive *= this.thr; this.slip = 0; if (drive > grip * .92) { this.slip = clamp((drive - grip * .92) / grip, 0, 1); drive = grip * .92; }
+    let drive = this.shiftT > 0 ? drive0(this) : N === 1 ? Math.min(S.kw * 930 / Math.max(v, 4.5), M * 3.6) * (n > 1 ? 0 : 1) : S.kw * 1000 * .93 * tq(rf) / PN / vg; drive *= this.thr; this.slip = 0; const push = S.jet ? Math.min(drive, M * 27 * smooth(0, 9, v + 2)) : 0; if (drive > grip * .92) { this.slip = clamp((drive - grip * .92) / grip, 0, 1); drive = grip * .92; }
     if (this.burn > .3) { drive = 0; this.slip = 1; }
     const wh = this.wheelie; let brake = this.brk * M * G * 1.05 * S.brk * (wh > .15 ? .5 : 1) + br * M * G * .30; brake = Math.min(brake, grip * .97); if (this.brk > .8 && v > 8) this.slip = Math.max(this.slip, .15 * this.brk + off * .4);
     if (bs && v > 4 && !this.air) brake = Math.max(brake, M * lerp(7.6, 2.4, smooth(-.15, -.62, wh)));
     // rider folds down behind the screen as the speed builds, sits up to brake and on one wheel
     const fold = smooth(2, 13, v) * lerp(.72, 1, smooth(.2, .8, this.thr) * smooth(.2, .5, v / S.vg.at(-1))) * (1 - .45 * this.brk) * (1 - smooth(.2, .5, wh)) * (1 - smooth(.08, .3, -wh)); this.tuck = lerp(this.tuck, fold, e(3)); const cda = S.cda * lerp(1, .82, S.pose?.up > .4 ? 0 : smooth(.8, .97, this.tuck)) * (1 + Math.max(0, wh) * .3);
     const eng = this.thr < .05 && v > 2 ? M * (.55 + .5 * n) : 0, roll = 60 + off * (420 + v * 36) + Math.abs(this.drift) * M * (this.thr > .3 ? 1.6 : 4.2);
-    let F = this.air ? 0 : drive - (v > .15 ? brake + eng + roll : Math.max(0, brake - drive)) - M * G * Math.sin(this.gpitch); if (this.burn > .3) F = -brake; F -= .6 * cda * v * v;
+    let F = this.air ? 0 : drive - (v > .15 ? brake + eng + roll : Math.max(0, brake - drive)) - M * G * Math.sin(this.gpitch); if (push > drive && !this.air && this.burn < .3) F += push - drive; if (this.burn > .3) F = -brake; F -= .6 * cda * v * v;
     const a = F / M; this.acc = lerp(this.acc, a, e(12)); this.v = Math.max(0, v + a * dt); if (this.v < .25 && inp.throttle < .04) this.v = 0;
 
     // --- backing up: once stopped, keep holding the brake and the rider walks the bike backwards ---
@@ -59,7 +59,7 @@ export class BikeSim {
       // The button lifts the front slowly; from then on the throttle alone keeps it where it is.
       const gas = inp.throttle > .2, stop = br || this.brk > .15; if (bw && v > 1.6 && gas && w > .04) this.hold = 1; if (!gas || stop || bs || w <= .03) this.hold = 0;
       if (w >= 0 && !bs) { // moment about the rear contact patch
-        const nat = Math.max(0, drive / M) * R * Math.sin(th + w) - G * R * Math.cos(th + w), can = v > 1.6 && this.thr > .08 && !stop, k = this.aid >= 1 ? 1 : this.aid * 1.4;
+        const nat = Math.max(0, Math.min(drive / M, S.jet ? 6 : 99)) * R * Math.sin(th + w) - G * R * Math.cos(th + w), can = v > 1.6 && this.thr > .08 && !stop, k = this.aid >= 1 ? 1 : this.aid * 1.4;
         if ((bw || this.hold && k) && can) { // follow a slowly rising target angle
           const top = bal * .97, rise = bw ? lerp(.26, .46, smooth(0, .3, w)) * (1 - .8 * smooth(top - .22, top, w)) : 0; this.wt = w < .02 ? .02 : clamp(this.wt ?? w, w - .05, w + .05); this.wt = Math.min(top, Math.max(this.wt, .34 * !bw) === this.wt || bw ? this.wt + rise * dt : this.wt + .3 * dt);
           const sway = Math.sin(this.s0 = (this.s0 || 0) + dt * 2.1) * .022 * smooth(.25, .6, w), pd = clamp((this.wt + sway - w) * 70 - (wv - rise) * 15, -13, 12); acc = k >= 1 ? pd : lerp(nat + (w < .55 ? 5 : -.5), pd, k); if (w < .02) wv = Math.max(wv, .28); }

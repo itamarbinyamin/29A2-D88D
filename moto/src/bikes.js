@@ -34,6 +34,8 @@ export const BIKES = {
     look: { c: '#0b0c0e', c2: '#ff5a1f', p: 'carbon', br: .5, r: '#ff5a1f' } },
   hyper2: { name: 'Gorvan Turbo', type: 'HYPERBIKE', price: 280000, top: 352, pw: 0.72, file: 'b_hyper', kw: 215, m: 342, vg: [40, 54, 68, 81, 93, 103], red: 11500, idle: 1100, h: .57, b: .78, cda: .41, mu: 1.42, lean: .95, turn: .92, wr: .32, snd: 'i4', pose: { seat: [225, 820], hand: [271, -373, 850], foot: [215, 262, 420], up: .08 }, wb: .735, model: 'hyper',
     look: { c: '#0a5a4a', c2: '#101318', p: 'solid', f: 2, br: .9, r: '#15171a', rf: 2, rr: .8 } },
+  jet: { name: 'Zentra X1000', type: 'JET BIKE', price: 0, nis: 5, jet: 1, top: 1000, pw: 9, file: 'b_hyper', kw: 3000, m: 342, vg: [60, 105, 150, 195, 240, 282], red: 18000, idle: 2400, h: .55, b: .86, cda: .10, mu: 1.5, lean: 1, turn: 1, wr: .32, snd: 'i4', brk: 1.5, pose: { seat: [225, 820], hand: [271, -373, 850], foot: [215, 262, 420], up: .08 }, wb: .735, model: 'hyper',
+    look: { c: '#eceff3', c2: '#ff5a1f', p: 'solid', br: 1, r: '#ff5a1f', rr: .8 } }, // sold for real money, never for game cash
 };
 export const IDS = Object.keys(BIKES);
 const drag = (s, v) => v * (70 + .6 * s.cda * v * v) / 930;

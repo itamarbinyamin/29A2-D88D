@@ -48,6 +48,9 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 - `assets/gi_*.webp`: light bounced round the town, worked out ahead from the building layout in `city.js` (bake again if the layout or the sun changes)
 - `detail.js`: close-up materials (tyre tread and lettering, metal grain and road dirt, skin, eyes, layered hair, cloth in the wind)
 - `assets/kit.*`: plants, roof cornices and window hoods cut from scans; `assets/fac_shops*`: eight shop interiors modelled and rendered ahead
+- `strip.js`: the speed strip, an endless runway for top speed runs
+- `ads.js`: ad breaks (garage, before a start) and rewards for watching. Shows the game's own posters until `AD_CLIENT` is filled in; `?noads` turns breaks off
+- `shop.js`: the bike sold for real money. Set `PAY_URL` to a payment page; buyers get a code. Only fingerprints of the codes are in the repository, and the check runs in the browser
 - `people.js`: the crowd on the pavements, placed by the shared clock
 - `nature.js`: scanned trees near the camera, blades of grass that travel with it
 - `motion.js`: suspension at each wheel and the spring-driven rider body, worked out from the bike's motion so friends and rivals move the same way
