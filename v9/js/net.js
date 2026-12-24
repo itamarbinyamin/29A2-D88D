@@ -23,6 +23,7 @@ const setup = () => {
     opts: port ? { host, port: +port, path: '/', secure: +port === 443, debug: 0, config: { iceServers: [] } } : { debug: 0 },
   };
 };
+export const relayList = () => setup().relays;
 const PATIENCE = 180000, ATTEMPT = 11000, HEAD_START = 3000;               // a straight line gets a short head start over a relay
 
 export class PeerNet {
@@ -53,7 +54,7 @@ export class PeerNet {
     c.on('data', d => {
       if (!d || typeof d !== 'object') return;
       if (!id) {
-        if (d.t !== 'hi' || typeof d.id !== 'string' || d.id === this.id) return;
+        if (d.t !== 'hi' || typeof d.id !== 'string' || d.id === this.id) return; if (this.only && d.id !== this.only) { c.close(); return; }       // a quick match is for two
         id = d.id.slice(0, 24); const old = this.conns.get(id); this.conns.set(id, c); if (old && old !== c) old.close(); this.peersChanged(); return;
       }
       for (const [k, o] of this.conns) if (k !== id && o.open) o.send({ f: id, m: d });
@@ -61,7 +62,8 @@ export class PeerNet {
     });
     const gone = () => { if (id && this.conns.get(id) === c) { this.conns.delete(id); this.peersChanged(); } };
     c.on('close', gone); c.on('error', gone);
-    c.on('iceStateChanged', s => { if (s === 'failed' || s === 'closed') gone(); });
+    // A phone that vanished leaves the line 'disconnected' for good. If it is still there, it will knock again.
+    c.on('iceStateChanged', s => { if (s === 'failed' || s === 'closed') gone(); else if (s === 'disconnected') setTimeout(() => { if (!['connected', 'completed'].includes(c.peerConnection?.iceConnectionState)) { gone(); c.close(); } }, 9000); });
   }
   peersChanged() { this.on.peers?.([this.id, ...this.conns.keys()]); }
 
@@ -69,7 +71,7 @@ export class PeerNet {
 
   join(code) {
     this.host = false; this.code = code; if (this.cfg.relays.length && Relays.available()) this.relays = new Relays(this.cfg.relays, code, this.id);
-    return new Promise((ok, no) => { this.first = { ok: () => ok(code), no }; this.seek(PATIENCE); });
+    return new Promise((ok, no) => { this.first = { ok: () => ok(code), no }; this.seek(this.patience || PATIENCE); });
   }
   seek(patience) {
     if (this.closed || this.stop) return; const t0 = Date.now(); let peer, next, met = false, missing = false, told = '';
@@ -96,7 +98,7 @@ export class PeerNet {
     const quit = this.relays?.knock('h', c => setTimeout(() => { if (this.stop && c.open) found(c); }, this.cfg.direct ? Math.max(0, HEAD_START - (Date.now() - t0)) : 0));
     straight();
   }
-  lost(c, patience = PATIENCE) { if (this.closed || this.conn !== c) return; this.conn = null; const p = this.peer; this.peer = null; if (c.line) c.close(); p?.destroy(); this.on.down?.('retry'); if (!this.closed) this.seek(patience); }
+  lost(c, patience = this.patience || PATIENCE) { if (this.closed || this.conn !== c) return; this.conn = null; const p = this.peer; this.peer = null; if (c.line) c.close(); p?.destroy(); this.on.down?.('retry'); if (!this.closed) this.seek(patience); }
 
   send(m) { if (this.host) { for (const c of this.conns.values()) if (c.open) c.send(m); } else if (this.conn?.open) this.conn.send(m); }
   // Back from another app. Sockets often die in the meantime without saying so.

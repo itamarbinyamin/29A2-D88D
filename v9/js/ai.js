@@ -2,10 +2,13 @@
 import { Table, R, MOUTHS, HL, HW, powerToSpeed, nearestPlace, trace, aimAt } from './physics.js';
 import { legalTargets, judge, groupOf } from './rules.js';
 
+// err, perr: how far aim and power stray. plans: how many shots are weighed. miss: how often a shot goes badly wrong.
+// nerve: from this many balls in a row on, it starts to miss.
 const LEVELS = {
   easy:   { err: 0.021, perr: 0.16, plans: 3, miss: 0.25, quick: true },
   medium: { err: 0.0075, perr: 0.08, plans: 6, miss: 0.08 },
-  hard:   { err: 0.0016, perr: 0.03, plans: 12, miss: 0 },
+  hard:   { err: 0.0021, perr: 0.033, plans: 12, miss: 0.005, nerve: 4 },   // against a fair player it wins most games in two or three turns, hardly ever in one
+  max:    { err: 0.0016, perr: 0.03, plans: 12, miss: 0 },                   // about one win in seven is a whole table in one turn
 };
 
 const clear = (balls, ax, ay, bx, by, skip, w = 2 * R * 0.985) => {
@@ -111,7 +114,10 @@ export function* think(table, game, level = 'medium', rnd = Math.random) {
     }
   }
   best ||= { dx: 1, dy: 0, power: 0.4, side: 0, vert: 0 };
-  const e = gauss(rnd) * L.err * (rnd() < L.miss ? 3 : 1), c = Math.cos(e), s = Math.sin(e);
+// A long run gets on its nerves, more with every ball, so that it does not clear the table in one turn.
+  const over = game.streak - L.nerve, worn = L.nerve && rnd() < (over + 1) / 3 ? Math.min(36, 14 + 11 * over) : 1;
+  let e = gauss(rnd) * L.err * worn * (rnd() < L.miss ? 3 : 1); if (L.nerve && (over >= 2 || (over >= 0 && targets[0] === 8)) && Math.abs(e) < 0.05) e = (e < 0 ? -1 : 1) * (0.05 + rnd() * 0.03);        // two balls later it surely does, and so it does on the 8 at the end of a long run
+  const c = Math.cos(e), s = Math.sin(e);
   return {
     x: cx, y: cy, dx: best.dx * c - best.dy * s, dy: best.dx * s + best.dy * c,
     power: Math.max(0.05, Math.min(1, best.power * (1 + gauss(rnd) * L.perr))), side: best.side, vert: best.vert,

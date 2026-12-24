@@ -4,7 +4,7 @@ import { STAGES } from './career.js';
 import { DRILLS } from './drills.js';
 
 export const KEY = 'pool-save';
-export const COUNTS = ['matches', 'wins', 'losses', 'friends', 'friendWins', 'duoWins', 'hardWins', 'shots', 'potShots', 'pots', 'fouls', 'banks', 'breakPots', 'cleanWins', 'run', 'goals', 'earned', 'spent', 'minutes'];
+export const COUNTS = ['matches', 'wins', 'losses', 'friends', 'friendWins', 'duoWins', 'hardWins', 'maxWins', 'shots', 'potShots', 'pots', 'fouls', 'banks', 'breakPots', 'cleanWins', 'run', 'goals', 'earned', 'spent', 'minutes'];
 export const SETTINGS = { volume: 0.9, buzz: true, sens: 1, quality: 'auto', lefty: false, lines: true };
 
 export const fresh = () => ({
