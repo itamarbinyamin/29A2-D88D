@@ -1,3 +1,4 @@
+import { Governor, LEVELS } from './governor.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -24,8 +25,10 @@ const coarse = matchMedia('(pointer:coarse)').matches;
 const opt = Object.assign({ steer: 'btn', assist: 0, aid: 1, cops: true, auto: false, q: 'high', time: 'day', snd: true, cam: 0, laps: 1, map: 'city' }, store.get('opt', {})); if (!opt.v2) { opt.v2 = 1; opt.assist = 0; } // the bike only turns when you turn it
 const saveOpt = () => store.set('opt', opt);
 const QUAL = { low: { low: true, shadow: 0, aniso: 2, grass: 0, pr: 1, post: false }, mid: { shadow: 1024, aniso: 4, grass: 16000, pr: 1.5, post: true }, high: { ao: 1, shadow: 3072, aniso: 8, grass: 34000, pr: 2, post: true } };
-if (!store.get('opt', null) && ((navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4)) opt.q = 'mid'; // first visit on a modest phone
-let liteN = 0; const q = QUAL[qs.get('q') || opt.q] || QUAL.mid;
+// Everyone starts on High (once more for those who were put on less before); only plainly weak devices start on Medium.
+// Core counts are no guide on iPhones, which all report 4. The governor takes care of the rest.
+if (!opt.v3) { opt.v3 = 1; opt.q = (navigator.deviceMemory || 8) <= 3 ? 'mid' : 'high'; store.set('opt', opt); }
+const q = QUAL[qs.get('q') || opt.q] || QUAL.mid;
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !q.post, powerPreference: 'high-performance' });
@@ -52,7 +55,7 @@ if (q.post) {
 }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); rt?.setSize(Math.round(w * pr), Math.round(h * pr)); if (post) post.fx.size(Math.round(w * pr), Math.round(h * pr)); if (post) for (const b of post.B) b.setSize(Math.max(8, Math.round(w * pr / 4)), Math.max(8, Math.round(h * pr / 4))); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200)); resize();
-function draw() {
+function draw() { BikeModel.env = inMenu() ? null : world?.mirror?.texture || null; BikeModel.envK = world?.night.value ? 1.1 : 1.6;
   const sc = inMenu() ? gar.scene : world.scene; if (!post) { renderer.render(sc, cam); return; } renderer.setRenderTarget(rt); renderer.render(sc, cam);
   const wet = !inMenu() && mapName === 'city' ? world.wet.value : 0, fxOn = q.ao && post.fx.on || wet > 0 && post.fx.on; post.fx.m.uniforms.ao.value = q.ao ? 1 : 0; post.m.uniforms.sk.value = fxOn ? 1 : 0; if (fxOn) post.m.uniforms.sf.value = post.fx.render(renderer, rt, cam, wet, wet ? world.T.gravel : null, T);
   { const u = post.m.uniforms, w = world, on = !inMenu() && w?.sunDir && w.timeCfg.sunGlow; u.sc.value.setRGB(0, 0, 0); u.px.value.set(1 / rt.width, 1 / rt.height); if (on) { u.iP.value.copy(cam.projectionMatrixInverse); u.sv.value.copy(w.sunDir).transformDirection(cam.matrixWorldInverse); const p = u.sp.value.copy(w.sunDir).multiplyScalar(1000).add(cam.position).applyMatrix4(cam.matrixWorldInverse), f = -p.z; p.applyMatrix4(cam.projectionMatrix); u.sp.value.set(p.x * .5 + .5, p.y * .5 + .5, f > 0 ? 1 : 0); u.sc.value.set(w.timeCfg.sun).multiplyScalar(on); } }
@@ -89,7 +92,7 @@ function buildUI() {
   seg('segQ', [['low', 'Low'], ['mid', 'Medium'], ['high', 'High']], () => opt.q, v => { if (v === opt.q) return; opt.q = v; saveOpt(); toast('Quality changes next time the game loads'); }); const times = Object.entries(TIMES).map(([k, t]) => [k, t.name]); let d2; const setT = async v => { opt.time = v; saveOpt(); if (world) { await world.setTime(v); lightsOn(); } if (net && isHost()) sendCfg(); d1(); d2(); }; const d1 = seg('segTime', times, () => opt.time, setT); d2 = seg('segT2', times, () => opt.time, v => { if (net && !isHost()) { toast('The host sets the time of day'); return; } return setT(v); }); redrawT = () => { d1(); d2(); }; redrawM = seg('segMap', [['city', 'City'], ['island', 'Island']], () => opt.map, async v => { opt.map = v; saveOpt(); sendCfg(); refreshRoom(); });
   redrawL = seg('segLaps', lapsOpt.map(n => [n, n === 1 ? '1 lap' : `${n} laps`]), () => opt.laps, v => { opt.laps = v; saveOpt(); if (net) sendCfg(); });
   seg('segSnd', [[true, 'On'], [false, 'Off']], () => opt.snd, v => { opt.snd = v; saveOpt(); sound.mute(!v); });
-  input.onkey = c => { if (c === 'KeyC') $('bCam').click(); if (c === 'KeyR') $('bReset').click(); if (c === 'KeyL') $('bLamp').click(); if (c === 'KeyZ') $('bSigL').click(); if (c === 'KeyV') $('bSigR').click(); if (c === 'KeyM') $('bMus').click(); if (c === 'KeyG') slowmo = slowmo ? 0 : 1; if (c === 'Escape' || c === 'KeyP') { if (curPanel === 'pPause') resume(); else if (mode === 'ride' && !curPanel) pause(); } }; applyOpt();
+  input.onkey = c => { if (c === 'KeyC') $('bCam').click(); if (c === 'KeyR') $('bReset').click(); if (c === 'KeyM') $('bMus').click(); if (c === 'KeyG') slowmo = slowmo ? 0 : 1; if (c === 'Escape' || c === 'KeyP') { if (curPanel === 'pPause') resume(); else if (mode === 'ride' && !curPanel) pause(); } }; applyOpt();
   document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.ctx?.suspend(); if (mode === 'ride' && !net) pause(); } else sound.ctx?.resume(); });
 }
 let redrawM = () => { }, redrawT = () => { }, redrawL = () => { };
@@ -121,7 +124,7 @@ function hostStart() { if (opt.map === 'city') { net.send({ t: 'go', map: 'city'
 
 // ---------- modes ----------
 function clearBots() { for (const b of bots) { b.model.dispose(); sound.drop(b.voice); } bots.length = 0; }
-function enterWorld() { world.scene.add(me.root); me.night = !!world.night.value; Object.assign(me.on, { lights: true, l: 0, r: 0 }); lampUI(); rideCash = 0; world.activate(); lightsOn(); showCash(); turbo = 1; }
+function enterWorld() { world.scene.add(me.root); me.night = !!world.night.value; Object.assign(me.on, { lights: true, l: 0, r: 0 });  rideCash = 0; world.activate(); world.lite?.(LEVELS[gov.lvl].lite); gov.skip = 60; gov.w = []; lightsOn(); showCash(); turbo = 1; }
 const spot = () => mapName === 'city' ? { x: -60, z: 236, yaw: -.55 } : track.at(START_S - 14, 1.2);
 function parkMe() { sim.place(spot(), 0); sim.ghostT = 0; }
 function endRide() { const was = mode === 'ride'; mode = 'menu'; race = null; paused = false; slowmo = 0; clearBots(); traffic?.end(); if (jobs) jobs.cur = null; $('count').textContent = ''; score.reset(); sound.quiet(); world?.setLights(0); if (me) { gar.scene.add(me.root); if (me.rider.parent !== me.tilt) { me.tilt.add(me.rider); me.rider.position.set(0, 0, 0); me.rider.quaternion.identity(); } me.hideHead(false); me.night = 0; Object.assign(me.on, { lights: true, l: 0, r: 0 }); } input.clear(); for (const r of remotes.values()) r.model.root.visible = false; sim.v = 0; camInit = true; return was; }
@@ -163,8 +166,7 @@ function garageUI() {
   tune = tuneUI({ $, look: () => lookOf(), set: (k, v) => { if (RIDER.includes(k)) prof.rider[k] = v; else prof.own[prof.bike][k] = v; saveProf(); if (k === 'rd') applyBike(); else { me.setLook(lookOf()); myColor = lookOf().c; } }, done: () => net?.send(hello()), open: v => { show('pPick'); gar.view(v); } });
   const cv = $('menu'); cv.parentElement.addEventListener('pointerdown', e => { if (inMenu() && !e.target.closest('button,[role=slider],#strip,.panel,.sl') ) gDrag = e.clientX; }); addEventListener('pointermove', e => { if (gDrag != null) { gar.drag(gDrag - e.clientX); gDrag = e.clientX; } }); addEventListener('pointerup', () => gDrag = null); addEventListener('pointercancel', () => gDrag = null);
 }
-function lampUI() { $('bLamp').classList.toggle('on', !!me?.on.lights); $('bSigL').classList.toggle('on', !!me?.on.l); $('bSigR').classList.toggle('on', !!me?.on.r); }
-function hudButtons() { $('bLamp').onclick = () => { me.on.lights = !me.on.lights; lampUI(); }; $('bSigL').onclick = () => { me.on.l = me.on.l ? 0 : 1; me.on.r = 0; lampUI(); }; $('bSigR').onclick = () => { me.on.r = me.on.r ? 0 : 1; me.on.l = 0; lampUI(); }; $('bMus').onclick = () => { opt.music = !opt.music; saveOpt(); sound.music(opt.music); $('bMus').classList.toggle('on', !!opt.music); }; $('bMus').classList.toggle('on', !!opt.music); }
+function hudButtons() { $('bMus').onclick = () => { opt.music = !opt.music; saveOpt(); sound.music(opt.music); $('bMus').classList.toggle('on', !!opt.music); }; $('bMus').classList.toggle('on', !!opt.music); }
 const BOTS = [['Nova', COLORS[1]], ['Kai', COLORS[3]], ['Maya', COLORS[2]], ['Dex', COLORS[6]], ['Ron', COLORS[5]]];
 async function startRace(o) {
   const t0 = performance.now() / 1000 + (o.wait || 4), late = mapName !== 'island'; await useMap('island'); await applyBike(); enterWorld(); if (late && !o.wait) o.lateBy = 1; score.reset(); clearBots(); paused = false; mode = 'ride'; race = { laps: o.laps, phase: 'count', t: -(o.wait || 4), solo: !!o.solo, last: 9, t0 }; for (const r of remotes.values()) { r.fin = null; r.prog = -50; } let slot = o.solo ? 5 : Math.max(0, (o.order || []).indexOf(net?.pid)); const grid = i => [START_S - 7 - i * 7, i % 2 ? -2.5 : 2.5]; sim.reset(...grid(slot)); sim.ghostT = 0; prog.reset();
@@ -240,7 +242,7 @@ function hud(dt) {
 }
 
 // ---------- loop ----------
-let last = performance.now(), acc = 0, sendT = 0, T = 0, slow = 0, fast = 0, frames = 0; const DT = 1 / 120;
+let last = performance.now(), acc = 0, sendT = 0, T = 0; const DT = 1 / 120;
 function tick(dt) {
   const locked = race?.phase === 'count'; input.update(dt, sim.v); const none = { throttle: 0, brake: 1, steer: 0 }; let inp = mode === 'ride' && !(curPanel && curPanel !== 'pEnd') ? input : { throttle: 0, brake: .5, steer: 0 }; if (race?.phase === 'done') inp = { throttle: 0, brake: .35, steer: 0 }; sim.assist = race?.phase === 'done' ? 1 : opt.assist; sim.aid = opt.aid; sim.human = 1;
   acc = Math.min(acc + dt, .1); let imp = 0, scr = 0, resp = 0;
@@ -266,9 +268,11 @@ function raceStep() {
 }
 const focus = new THREE.Vector3(), WARM = new THREE.Color(0xfff0d8);
 function frame(now) {
-  requestAnimationFrame(frame); let dt = Math.min(.1, (now - last) / 1000); last = now; if (document.hidden) return; T += dt; if (paused) { draw(); return; } step(dt); draw();
-  if (mode === 'ride' && !qs.has('fix')) { frames++; if (dt > .026) slow++; else if (dt < .0185) fast++; if (frames > 90) { if (slow > 45 && pr <= 1.05 && liteN < 3) { liteN++; world?.lite?.(liteN); } if (slow > 45 && pr > .8) { pr = Math.max(.75, pr * .86); if (pr < 1 && post) post.fx.on = false; resize(); } else if (fast > 86 && pr < Math.min(devicePixelRatio, q.pr) * .98 && (upTries++ < 3)) { pr = Math.min(Math.min(devicePixelRatio, q.pr), pr * 1.1); resize(); } frames = slow = fast = 0; } }
-} let upTries = 0, tScale = 1;
+  requestAnimationFrame(frame); const raw = (now - last) / 1000; let dt = Math.min(.1, raw); last = now; if (document.hidden) return; T += dt; if (paused) { draw(); return; } step(dt); draw();
+  if (mode === 'ride' && !qs.has('fix') && gov.push(raw)) setLevel();
+} let tScale = 1; const gov = new Governor();
+function setLevel() { const L = LEVELS[gov.lvl], full = Math.min(devicePixelRatio, q.pr); pr = Math.max(Math.min(full, 1), full * L.k); if (post) post.fx.on = L.fx !== 0; resize(); world?.lite?.(L.lite); gfxNow(); }
+function gfxNow() { const e = $('gfxNow'); if (e) e.textContent = gov.lvl ? `Lighter picture to keep the ride smooth (step ${gov.lvl} of ${LEVELS.length - 1})` : 'Full detail'; }
 function step(dt) {
   const real = dt; if (inMenu()) { garageFrame(dt); if (net && (sendT += dt) > .5) { sendT = 0; if (remotes.size) net.state(packState()); } return; } { const on = slowmo && !net && !race && mode === 'ride' && slowBank > 0; slowBank = clamp(slowBank + real * (on ? -.22 : .1), 0, 1); if (slowmo && slowBank <= 0) slowmo = 0; tScale = lerp(tScale, on ? .3 : 1, 1 - Math.exp(-real * 9)); dt *= tScale; }
   if (traffic && mapName === 'city') { cityClock = net ? Date.now() / 1000 : cityClock + dt; const rs = mode === 'ride' ? [sim] : []; for (const r of remotes.values()) if (r.s?.vis) rs.push(r.s); traffic.enabled = opt.cops; traffic.step(dt, cityClock, rs); world.crowd?.update(dt, cityClock, cam, rs); traffic.police(dt, sim, mode === 'ride'); sound.siren(mode === 'ride' ? traffic.siren : 0); }
