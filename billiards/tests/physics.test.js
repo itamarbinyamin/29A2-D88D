@@ -145,14 +145,14 @@ test('computer players finish whole games', () => {
     const t = new Table(); rack(t, s); let g = newGame(s % 2), n = 0;
     while (g.winner === null && n++ < 160) {
       const before = t.balls.filter(b => b.on).map(b => b.id), t0 = performance.now();
-      const shot = drain(think(t, g, g.turn === 0 ? 'hard' : 'easy', rnd)); ms += performance.now() - t0; shots++;
+      const shot = drain(think(t, g, g.turn === 0 ? 'max' : 'easy', rnd)); ms += performance.now() - t0; shots++;
       if (g.hand) { assert.ok(canPlace(t, shot.x, shot.y, g.hand === 'kitchen')); Object.assign(t.balls[0], { on: true, x: shot.x, y: shot.y }); }
       t.strike(shot.dx, shot.dy, powerToSpeed(shot.power), shot.side, shot.vert); t.run();
       const j = judge(g, before, t.events, t.balls); if (j.foul) fouls++; if (j.respot8) respot(t, 8); g = j.game;
     }
     assert.notEqual(g.winner, null, `game ${s} ended after ${n} shots`); if (g.winner === 0) wins++;
   }
-  console.log(`  ${N} games, ${shots} shots, ${fouls} fouls, hard beat easy ${wins}/${N}, ${(ms / shots).toFixed(0)} ms a shot`);
+  console.log(`  ${N} games, ${shots} shots, ${fouls} fouls, the best beat easy ${wins}/${N}, ${(ms / shots).toFixed(0)} ms a shot`);
   assert.ok(wins >= N - 2);
 });
 
@@ -184,4 +184,10 @@ test('a turn begins with the cue pointing at no ball', () => {
   }
   assert.ok(n > 300 && shut <= n * 0.01, `${shut} of ${n} point at a ball or a pocket`);
   const e = emptyAim(only([0, 0, 0])); assert.ok(Math.abs(Math.hypot(e.dx, e.dy) - 1) < 1e-9);
+});
+
+// The hard level was asked to take two or three turns and not to clear the table in one, as the impossible one can.
+test('the hard computer does not clear the table in one turn', () => {
+  const longest = (level, games) => { let best = 0; for (let s = 1; s <= games; s++) { const t = new Table(), rnd = rng(s); rack(t, s); let g = newGame(0), n = 0; while (g.winner === null && n++ < 120) { const before = t.balls.filter(b => b.on).map(b => b.id), me = g.turn, h = drain(think(t, g, me ? 'easy' : level, rnd)); if (g.hand) Object.assign(t.balls[0], { on: true, x: h.x, y: h.y }); t.load(t.save()); t.strike(h.dx, h.dy, powerToSpeed(h.power), h.side, h.vert); t.run(); const j = judge(g, before, t.events, t.balls); if (j.respot8) respot(t, 8); g = j.game; if (!me) best = Math.max(best, g.streak); } } return best; };
+  const hard = longest('hard', 7), max = longest('max', 7); console.log(`  longest run in 7 games: hard ${hard}, impossible ${max}`); assert.ok(hard < 8 && hard <= max, `${hard} ${max}`);
 });

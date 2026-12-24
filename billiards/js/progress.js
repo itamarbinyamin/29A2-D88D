@@ -76,6 +76,7 @@ export const ACHIEVEMENTS = [
   { id: 'bank10', name: 'חכם על הדפנות', text: 'להכניס 10 כדורים דרך הדופן', of: 10, at: S('banks'), coins: 400 },
   { id: 'clean', name: 'בלי טעויות', text: 'לנצח בלי אף עבירה', of: 1, at: S('cleanWins'), coins: 150 },
   { id: 'hard', name: 'אגוז קשה', text: 'לנצח את המחשב ברמה קשה', of: 1, at: S('hardWins'), coins: 300 },
+  { id: 'max', name: 'הבלתי אפשרי', text: 'לנצח את המחשב ברמה הבלתי אפשרית', of: 1, at: S('maxWins'), coins: 1500 },
   { id: 'friend', name: 'מול בן אדם', text: 'לסיים משחק ברשת', of: 1, at: S('friends'), coins: 100 },
   { id: 'friend10', name: 'חבורה', text: 'לסיים 10 משחקים ברשת', of: 10, at: S('friends'), coins: 400 },
   { id: 'duo', name: 'צוות מנצח', text: 'לנצח בשתיים על שתיים', of: 1, at: S('duoWins'), coins: 200 },
@@ -126,14 +127,14 @@ export function shot(me, { pots = 0, foul = false, banks = 0, onBreak = false, r
   s.run = Math.max(s.run, run); roll(me, today); me.day.c.run = Math.max(me.day.c.run || 0, run);
 }
 
-const WIN = { easy: 40, medium: 70, hard: 120, friends: 90 }, LOSS = { easy: 10, medium: 15, hard: 20, friends: 35 };
-// A finished match. m: {mode: 'ai' | 'career' | 'net', level, stage, won, duo, pots, shots, fouls, left, minutes}. Returns {news, lines}: lines for the
+const WIN = { easy: 40, medium: 70, hard: 120, max: 250, friends: 90 }, LOSS = { easy: 10, medium: 15, hard: 20, max: 25, friends: 35 };
+// A finished match. m: {mode: 'ai' | 'career' | 'net', level: 'easy' | 'medium' | 'hard' | 'max', stage, won, duo, pots, shots, fouls, left, minutes}. Returns {news, lines}: lines for the
 // table of coins. A match that hardly happened - given up, or the other side left at once - pays nothing.
 export function finish(me, m, today = dateOf()) {
   const s = me.stats, real = m.shots >= 3, lines = []; s.matches++; s.minutes += Math.min(90, Math.round(m.minutes || 0)); if (m.won) s.wins++; else s.losses++;
   count(me, 'matches', 1, today); if (m.won) { count(me, 'wins', 1, today); if (m.fouls <= 1) count(me, 'clean', 1, today); if (!m.fouls && real) s.cleanWins++; }
   if (m.mode === 'net') { s.friends++; count(me, 'friends', 1, today); if (m.won) { s.friendWins++; if (m.duo) s.duoWins++; } }
-  if (m.mode === 'ai' && m.level === 'hard' && m.won) s.hardWins++;
+  if (m.mode === 'ai' && m.won) { if (m.level === 'hard' || m.level === 'max') s.hardWins++; if (m.level === 'max') s.maxWins++; }
   if (me.trial && --me.trial.left <= 0) me.trial = null;
   if (real) {
     if (m.mode === 'career') {

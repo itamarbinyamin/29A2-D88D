@@ -292,7 +292,7 @@ addEventListener('keydown', e => {
 
 // ---- menus ------------------------------------------------------------------------------------
 
-const seatsFor = (mode, two) => mode === 'ai' ? [{ kind: 'me', name: store.get('pool-name') || 'אני', face: save.me.use.face }, S.stage !== null && S.stage !== undefined ? { kind: 'ai', name: STAGES[S.stage].name, face: STAGES[S.stage].face, cue: STAGES[S.stage].cue } : { kind: 'ai', name: 'המחשב', face: 'b8', cue: { easy: 'house', medium: 'walnut', hard: 'carbon' }[S.level] }] : Array.from({ length: two ? 4 : 2 }, (_, i) => ({ kind: 'me', face: ['b1', 'b10', 'b3', 'b13'][i], name: 'שחקן ' + (two ? [1, 3, 2, 4][i] : i + 1) }));
+const seatsFor = (mode, two) => mode === 'ai' ? [{ kind: 'me', name: store.get('pool-name') || 'אני', face: save.me.use.face }, S.stage !== null && S.stage !== undefined ? { kind: 'ai', name: STAGES[S.stage].name, face: STAGES[S.stage].face, cue: STAGES[S.stage].cue } : { kind: 'ai', name: 'המחשב', face: 'b8', cue: { easy: 'house', medium: 'walnut', hard: 'carbon', max: 'legend' }[S.level] }] : Array.from({ length: two ? 4 : 2 }, (_, i) => ({ kind: 'me', face: ['b1', 'b10', 'b3', 'b13'][i], name: 'שחקן ' + (two ? [1, 3, 2, 4][i] : i + 1) }));
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 for (const b of document.querySelectorAll('.back')) b.onclick = () => { snd.tap(); show('sHome'); };
 $('goAi').onclick = () => { snd.unlock(); show('sAi'); };
@@ -486,7 +486,7 @@ hot?.snapshot?.(() => ({ name: $('name').value, code: net && !net.host ? net.cod
   live: (S.mode === 'ai' || S.mode === 'local') && S.phase !== 'over' ? { mode: S.mode, level: S.level, stage: S.stage, first: S.first, n: S.n, g: S.game, st: S.phase === 'run' ? S.saved : table.save() } : null }));
 function resume(d) {
   if (d?.name) $('name').value = String(d.name).slice(0, 14); if (d?.code) $('code').value = cleanCode(String(d.code)); const l = d?.live;
-  if (l && gOk(l.g) && stOk(l.st) && (l.mode === 'ai' || l.mode === 'local')) { const stage = Number.isInteger(l.stage) && STAGES[l.stage] ? l.stage : null; Object.assign(S, { mode: l.mode, stage, level: stage !== null ? STAGES[stage] : ['easy', 'medium', 'hard'].includes(l.level) ? l.level : 'medium', track: { pots: 0, shots: 0, fouls: 0, run: 0, t0: performance.now() }, first: l.first }); Object.assign(S, { seats: seatsFor(l.mode, l.g.size === 2), game: l.g, n: l.n, inbox: [], late: null }); look(); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); }
+  if (l && gOk(l.g) && stOk(l.st) && (l.mode === 'ai' || l.mode === 'local')) { const stage = Number.isInteger(l.stage) && STAGES[l.stage] ? l.stage : null; Object.assign(S, { mode: l.mode, stage, level: stage !== null ? STAGES[stage] : ['easy', 'medium', 'hard', 'max'].includes(l.level) ? l.level : 'medium', track: { pots: 0, shots: 0, fouls: 0, run: 0, t0: performance.now() }, first: l.first }); Object.assign(S, { seats: seatsFor(l.mode, l.g.size === 2), game: l.g, n: l.n, inbox: [], late: null }); look(); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); }
   else if (d?.friends) { $('web').hidden = true; $('roomForm').hidden = false; $('netMsg').textContent = 'המשחק עודכן. אפשר להיכנס שוב עם הקוד.'; show('sFriends'); }
 }
 
