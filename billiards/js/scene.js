@@ -277,7 +277,7 @@ export class View {
     }, this.sharpness);
     this.cueCache.delete(id); this.cueCache.set(id, m); if (this.cueCache.size > 3) { const [old, o] = this.cueCache.entries().next().value; if (old !== this.skin.cue) { this.cueCache.delete(old); o.material.map.dispose(); o.material.roughnessMap.dispose(); o.material.dispose(); } } return m;
   }
-  picture(cv, id) { cuePicture(cv, id, this.scans); }
+  picture(cv, id, from, to) { cuePicture(cv, id, this.scans, from, to); }
 
   // A circle on the cloth where the cue ball should come to rest: [x, y, radius], or null.
   setZone(z) {

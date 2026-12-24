@@ -5,6 +5,7 @@ export const TIERS = ['מתחילים', 'קלאסי', 'מקצועי', 'עלית'
 // stats: power, line, spin, each 0 to 3. They count against the computer and in practice; with friends all cues are equal.
 export const CUES = [
   { id: 'house', tier: 0, name: 'מקל הבית', text: 'מייפל ישר ופשוט, כמו במועדון השכונתי.', price: 0, stats: [0, 0, 0] },
+  { id: 'mine', tier: 0, name: 'המקל שלי', text: 'מעצבים לבד. היתרונות כמו של המקל הכי טוב שלך.', price: 0, stats: [0, 0, 0] },
   { id: 'ash', tier: 1, name: 'אשור קלאסי', text: 'אשור עם חיצי סיבים וידית הובנה, בסגנון סנוקר אנגלי.', price: 600, stats: [0, 1, 0] },
   { id: 'walnut', tier: 1, name: 'אגוז וכרום', text: 'אגוז כהה, טבעות כרום וליפוף פשתן.', price: 1400, need: { level: 3 }, stats: [1, 0, 1] },
   { id: 'week', tier: 1, name: 'גחלים', text: 'עץ שרוף ונחושת. פרס על שבוע רצוף של משחק.', price: 0, need: { streak: 7 }, stats: [1, 1, 0] },

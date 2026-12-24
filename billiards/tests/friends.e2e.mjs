@@ -5,14 +5,14 @@
 import assert from 'node:assert/strict'; import { CLAUDE, b, errors, phone, st, until, settled, best, shown, scratch, friends } from './phones.mjs';
 
 try {
-  const A = await phone('A'); await friends(A); await A.fill('#name', 'דנה'); await A.click('#mk'); await A.waitForSelector('#sLobby:not([hidden])', { timeout: 20000 });
+  const A = await phone('A'); await A.evaluate('__pool.save.change(m => { m.mine = "my-1230012"; m.parts = ["pattern:diamonds", "shaft:smoked"]; m.use.cue = "mine"; })'); await friends(A); await A.fill('#name', 'דנה'); await A.click('#mk'); await A.waitForSelector('#sLobby:not([hidden])', { timeout: 20000 });
   const code = (await A.textContent('#roomCode')).trim(); assert.match(code, /^[A-Z0-9]{5}$/);
   const B = await phone('B', CLAUDE ? '' : '#' + code); if (CLAUDE) { await friends(B); await B.fill('#code', code.toLowerCase()); } await B.fill('#name', 'יואב');
   if (!CLAUDE) { // the owner is in another app sending the invitation, so the page sleeps; the friend must wait, not fail
     A.evaluate('{ const t = Date.now(); while (Date.now() - t < 17000); }'); await B.click('#jn'); await B.waitForFunction('document.getElementById("netMsg").textContent.includes("ממשיכים לנסות")', null, { timeout: 15000 }); console.log('ok - waits for a sleeping owner:', (await B.textContent('#netMsg')).slice(0, 60)); await B.waitForSelector('#sLobby:not([hidden])', { timeout: 40000 });
   } else await B.click('#jn');
   await A.waitForFunction('document.querySelectorAll("#people li").length === 2 && !document.getElementById("startBtn").disabled'); await A.waitForFunction('document.getElementById("people").textContent.includes("יואב")');
-  await A.click('#startBtn'); let [a, c] = await settled([A, B], 0); assert.deepEqual(a.b, c.b); assert.notEqual(a.kind, c.kind); console.log('ok - two phones, one table');
+  await A.click('#startBtn'); let [a, c] = await settled([A, B], 0); assert.deepEqual(a.b, c.b); assert.notEqual(a.kind, c.kind); assert.ok((await B.evaluate('__pool.S.seats.map(s => s.cue)')).includes('my-1230012'), 'a friend sees my own cue'); console.log('ok - two phones, one table');
 
   // The other phone sees the cue turn while the shooter aims.
   const [P, Q] = a.kind === 'me' ? [A, B] : [B, A]; await P.evaluate('__pool.turnAim(.3)'); await until(async () => Math.abs(await Q.evaluate('Math.atan2(__pool.S.aim.dy, __pool.S.aim.dx)') - .3) < .02, 'live aim', 8000); await P.evaluate('__pool.turnAim(-.3)'); console.log('ok - live aim');
