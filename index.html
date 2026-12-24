@@ -7,14 +7,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#120a07">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="v7/icon.png"><link rel="apple-touch-icon" href="v7/icon.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="v8/icon.png"><link rel="apple-touch-icon" href="v8/icon.png">
 <script>
 // Every file must come from the same version: a mix of old and new ones breaks the game. So on the web all files are
 // loaded from one place that never changes, and while it loads the page looks for a newer version and moves to it.
 //   github.io         tools/site.sh gives each version a folder of its own, and writes SITE and the addresses below.
 //   raw.githack.com   the older address; one commit is one version. It sends people on to the site.
 (() => {
-  const RELEASE = [7, 'e54045ce05ffa342f0aa9d011744544c559a159c'], SITE = ['v7/', 'a-9eefc50a/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
+  const RELEASE = [8, 'c7b62988afc8f1c9256238902caeea47de71d949'], SITE = ['v8/', 'a-9eefc50a/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
   const from = (dir, manifest) => { document.querySelector('[rel=manifest]').href = manifest; document.head.appendChild(document.createElement('base')).href = dir; };
   const read = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => t.match(/RELEASE = \[(\d+), '([0-9a-f]{40})'\]/) || [0, 0, '']);
   const go = f => { if (!window.started) { f(); return new Promise(() => {}); } };          // never in the middle of a game
@@ -30,7 +30,7 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="v7/css/style.css">
+<link rel="stylesheet" href="v8/css/style.css">
 </head>
 <body class="loading">
 <canvas id="view" aria-label="שולחן הביליארד"></canvas><div id="edge"></div>
@@ -43,6 +43,7 @@
   </header>
   <div id="solo" hidden><button id="undo">מכה חוזרת</button><button id="rerack">סידור מחדש</button></div>
   <div id="coach" hidden><small id="coachN"></small><p id="coachT"></p><button id="coachSkip">לדלג</button></div>
+  <div id="seeking" hidden><i></i>מחפשים יריב</div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="tray" aria-label="הכדורים שנכנסו"></div>
   <div id="power" aria-label="עוצמה" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill"></div><div class="stick"></div><output></output></div>
@@ -68,9 +69,9 @@
     <h1>ביליארד</h1>
     <button id="goTutorial" class="line" hidden><span>פעם ראשונה כאן? הדרכה של דקה</span><span class="money">+100</span></button>
     <button id="giftBtn" class="line" hidden></button>
-    <button id="goFriends" class="big">משחק עם חברים</button>
-    <div class="row"><button id="goCareer" class="second two"></button><button id="goAi" class="second two"><b>נגד המחשב</b><small>שלוש רמות</small></button></div>
-    <div class="row"><button id="goPractice" class="second two"></button><button id="goLocal" class="second two"><b>על טלפון אחד</b><small>שניים או ארבעה</small></button></div>
+    <button id="goQuick" class="big two"><b>משחק מהיר</b><small>מול מי שמחובר עכשיו, בלי קוד</small></button>
+    <div class="row"><button id="goFriends" class="second two"><b>עם חברים</b><small>חדר משלכם</small></button><button id="goCareer" class="second two"></button></div>
+    <div class="row"><button id="goAi" class="second two"><b>נגד המחשב</b><small>שלוש רמות</small></button><button id="goPractice" class="second two"></button></div>
     <nav id="nav"><button id="goShop">חנות</button><button id="goGoals">אתגרים</button><button id="goMe">פרופיל</button><button id="goSet">הגדרות</button></nav>
     <aside id="adHome" class="ad" hidden></aside>
   </section>
@@ -127,8 +128,11 @@
     <form id="joinForm"><label for="code">יש לך קוד מחבר?</label><div class="row"><input id="code" maxlength="5" dir="ltr" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="קוד"><button id="jn">כניסה</button></div></form>
     </div>
     <p id="netMsg" class="note" role="status"></p>
+    <button id="goLocal" class="second">כולם על הטלפון הזה</button>
     <button class="back quiet">חזרה</button>
   </section>
+
+  <section id="sQuick" class="sheet" hidden><h2 id="seekT">מחפשים יריב</h2><div class="hunt" aria-hidden="true"><i></i><i></i><i></i></div><p id="seekP" class="note" role="status"></p><button id="seekAi" class="big">לשחק נגד המחשב בינתיים</button><p class="note">כשיימצא יריב נעבור אליו באמצע, והמשחק מול המחשב ייעצר.</p><button id="seekStop" class="quiet">ביטול</button></section>
 
   <section id="sLobby" class="sheet" hidden>
     <h2>החדר שלך</h2>
@@ -143,7 +147,7 @@
     <button id="leaveLobby" class="quiet">יציאה מהחדר</button>
   </section>
 
-  <section id="sOver" class="sheet" hidden><h1 id="overT"></h1><p id="overP"></p><div id="overStars" hidden></div><div id="gains"></div><div id="overAd"></div><button id="again" class="big">עוד משחק</button><button id="overMap" class="second" hidden>למפת המסע</button><button id="overRoom" class="second" hidden>חזרה לחדר</button><button id="overHome" class="quiet">לתפריט</button></section>
+  <section id="sOver" class="sheet" hidden><h1 id="overT"></h1><p id="overP"></p><div id="overStars" hidden></div><div id="gains"></div><div id="overAd"></div><button id="again" class="big">עוד משחק</button><button id="overNew" class="second" hidden>יריב אחר</button><button id="overMap" class="second" hidden>למפת המסע</button><button id="overRoom" class="second" hidden>חזרה לחדר</button><button id="overHome" class="quiet">לתפריט</button></section>
 
   <section id="sPause" class="sheet" hidden><h2>הפסקה</h2><button id="resume" class="big">חזרה למשחק</button><button id="sndBtn" class="second"></button><button id="rulesBtn" class="second">חוקי המשחק</button><button id="quit" class="quiet">יציאה מהמשחק</button></section>
 
@@ -151,7 +155,7 @@
     <ul class="rules"><li>אחרי הפתיחה, מי שמכניס ראשון כדור קובע: מלאים (1 עד 7) או פסים (9 עד 15).</li><li>קודם פוגעים בכדור מהקבוצה שלך. אחרי הפגיעה, כדור כלשהו צריך להיכנס או לגעת בדופן.</li><li>הכנסת כדור שלך? התור נשאר אצלך.</li><li>עבירה, או הלבן בכיס: היריב מניח את הלבן איפה שנוח.</li><li>שתיים על שתיים: הקבוצות משחקות לסירוגין, ובכל פעם שהתור חוזר לקבוצה, בן הזוג השני משחק.</li><li>כשנגמרו הכדורים שלך, מכניסים את ה-8 ומנצחים. מי שמכניס את ה-8 מוקדם מדי, או יחד עם הלבן, מפסיד.</li></ul>
     <button id="rulesBack" class="quiet">חזרה</button></section>
 </main>
-<script src="v7/vendor/peerjs.js"></script>
-<script type="module" src="v7/js/main.js"></script>
+<script src="v8/vendor/peerjs.js"></script>
+<script type="module" src="v8/js/main.js"></script>
 </body>
 </html>
