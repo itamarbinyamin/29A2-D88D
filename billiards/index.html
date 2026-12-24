@@ -40,6 +40,7 @@
     <div class="plate" id="p1"><b class="name"></b><span class="rest"></span><i class="time"></i><q class="say" hidden></q></div>
   </header>
   <div id="toast" role="status" aria-live="polite"></div>
+  <div id="tray" aria-label="הכדורים שנכנסו"></div>
   <div id="power" aria-label="עוצמה" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill"></div><div class="stick"></div><output></output></div>
   <div id="tools">
     <button id="bCam" class="round" aria-label="מבט מלמעלה"><svg viewBox="0 0 24 24"><rect x="7" y="3.5" width="10" height="17" rx="2"/><circle cx="12" cy="9" r="1.6"/></svg></button>
@@ -60,10 +61,12 @@
     <h1>ביליארד</h1>
     <button id="goFriends" class="big">משחק עם חברים</button>
     <button id="goAi" class="second">נגד המחשב</button>
-    <button id="goLocal" class="second">שניים על טלפון אחד</button>
+    <button id="goLocal" class="second">על טלפון אחד</button>
   </section>
 
   <section id="sAi" class="sheet" hidden><h2>רמת היריב</h2><button data-l="easy" class="second">קל</button><button data-l="medium" class="second">בינוני</button><button data-l="hard" class="second">קשה</button><button class="back quiet">חזרה</button></section>
+
+  <section id="sLocal" class="sheet" hidden><h2>כמה משחקים?</h2><button data-p="2" class="second">אחד על אחד</button><button data-p="4" class="second">שתיים על שתיים</button><p class="note">מעבירים את הטלפון בכל תור.</p><button class="back quiet">חזרה</button></section>
 
   <section id="sFriends" class="sheet" hidden>
     <h2>משחק עם חברים</h2>
@@ -82,18 +85,20 @@
     <output id="roomCode" dir="ltr"></output>
     <div class="row" id="shareRow"><button id="shareBtn">שליחת הזמנה</button><button id="copyBtn" class="quiet">העתקה</button></div>
     <claude-share></claude-share>
+    <div id="kinds" class="row" hidden><button data-duo="0">אחד על אחד</button><button data-duo="1">שתיים על שתיים</button></div>
     <ul id="people"></ul>
+    <button id="mix" class="quiet" hidden>לשנות את הקבוצות</button>
     <p id="lobbyMsg" class="note" role="status"></p>
     <button id="startBtn" class="big" disabled>מתחילים</button>
     <button id="leaveLobby" class="quiet">יציאה מהחדר</button>
   </section>
 
-  <section id="sOver" class="sheet" hidden><h1 id="overT"></h1><p id="overP"></p><button id="again" class="big">עוד משחק</button><button id="overHome" class="quiet">לתפריט</button></section>
+  <section id="sOver" class="sheet" hidden><h1 id="overT"></h1><p id="overP"></p><button id="again" class="big">עוד משחק</button><button id="overRoom" class="second" hidden>חזרה לחדר</button><button id="overHome" class="quiet">לתפריט</button></section>
 
   <section id="sPause" class="sheet" hidden><h2>הפסקה</h2><button id="resume" class="big">חזרה למשחק</button><button id="sndBtn" class="second"></button><button id="rulesBtn" class="second">חוקי המשחק</button><button id="quit" class="quiet">יציאה מהמשחק</button></section>
 
   <section id="sRules" class="sheet" hidden><h2>שמונה כדורים, בקצרה</h2>
-    <ul class="rules"><li>אחרי הפתיחה, מי שמכניס ראשון כדור קובע: מלאים (1 עד 7) או פסים (9 עד 15).</li><li>קודם פוגעים בכדור מהקבוצה שלך. אחרי הפגיעה, כדור כלשהו צריך להיכנס או לגעת בדופן.</li><li>הכנסת כדור שלך? התור נשאר אצלך.</li><li>עבירה, או הלבן בכיס: היריב מניח את הלבן איפה שנוח.</li><li>כשנגמרו הכדורים שלך, מכניסים את ה-8 ומנצחים. מי שמכניס את ה-8 מוקדם מדי, או יחד עם הלבן, מפסיד.</li></ul>
+    <ul class="rules"><li>אחרי הפתיחה, מי שמכניס ראשון כדור קובע: מלאים (1 עד 7) או פסים (9 עד 15).</li><li>קודם פוגעים בכדור מהקבוצה שלך. אחרי הפגיעה, כדור כלשהו צריך להיכנס או לגעת בדופן.</li><li>הכנסת כדור שלך? התור נשאר אצלך.</li><li>עבירה, או הלבן בכיס: היריב מניח את הלבן איפה שנוח.</li><li>שתיים על שתיים: הקבוצות משחקות לסירוגין, ובכל פעם שהתור חוזר לקבוצה, בן הזוג השני משחק.</li><li>כשנגמרו הכדורים שלך, מכניסים את ה-8 ומנצחים. מי שמכניס את ה-8 מוקדם מדי, או יחד עם הלבן, מפסיד.</li></ul>
     <button id="rulesBack" class="quiet">חזרה</button></section>
 </main>
 <script src="vendor/peerjs.js"></script>

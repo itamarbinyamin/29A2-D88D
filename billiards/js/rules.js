@@ -4,8 +4,14 @@
 export const groupOf = id => id === 0 ? null : id === 8 ? 'eight' : id < 8 ? 'solid' : 'stripe';
 export const other = g => g === 'solid' ? 'stripe' : 'solid';
 
-export function newGame(breaker = 0) {
-  return { turn: breaker, groups: [null, null], broke: false, hand: 'kitchen', winner: null, n: 0, streak: 0 };
+// turn: the side that shoots, 0 or 1. size: players on a side. who: which of them is next, for each side.
+export function newGame(breaker = 0, size = 1) {
+  return { turn: breaker, groups: [null, null], broke: false, hand: 'kitchen', winner: null, n: 0, streak: 0, size, who: [0, 0] };
+}
+
+// The other side shoots. When this side is back at the table, the partner plays.
+export function passTurn(g) {
+  const who = [...(g.who || [0, 0])]; who[g.turn] = (who[g.turn] + 1) % (g.size || 1); return { ...g, who, turn: 1 - g.turn, streak: 0 };
 }
 
 export const remaining = (balls, g) => balls.filter(b => b.on && groupOf(b.id) === g).length;
@@ -62,6 +68,5 @@ export function judge(game, before, events, balls) {
   g.hand = foul ? (foul === 'scratch' && !game.broke ? 'kitchen' : 'any') : null;
   g.broke = true;
   g.streak = keep ? game.streak + 1 : 0;
-  if (!keep) g.turn = opp;
-  return { game: g, foul, potted, respot8, msg };
+  return { game: keep ? g : passTurn(g), foul, potted, respot8, msg };
 }

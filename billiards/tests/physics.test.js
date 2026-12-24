@@ -156,6 +156,12 @@ test('computer players finish whole games', () => {
   assert.ok(wins >= N - 2);
 });
 
+test('a ball that was pocketed and put back plays like a new one, after a clean load', () => {
+  const t = only([0, 0, 0], [3, 0.5, 0.02], [5, 0.7, -0.1]), m = MOUTHS[0], d = Math.hypot(m.x, m.y); t.strike(m.x / d, m.y / d, 2.5); t.run(); assert.ok(!t.balls[0].on);
+  Object.assign(t.balls[0], { on: true, x: -0.4, y: 0.05 }); t.load(t.save()); const u = new Table(); u.load(JSON.parse(JSON.stringify(t.save())));
+  for (const x of [t, u]) { x.strike(0.9998, -0.02, 5, 0.1, 0.1); x.run(); } assert.deepEqual(t.save(), u.save());
+});
+
 test('two short lines show where each ball leaves', () => {
   for (const [y, side] of [[0.03, 1], [-0.03, -1]]) {
     const t = only([0, -0.3, 0], [1, 0.1, y]), h = trace(t, 1, 0), { aim, object: o, cue: q } = aimLines(t.balls[0], 1, 0, h), len = l => Math.hypot(l[2] - l[0], l[3] - l[1]);
