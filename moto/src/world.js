@@ -1,3 +1,4 @@
+import { NearTrees, loadTrees } from './nature.js';
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -19,6 +20,7 @@ export class World {
   tex(f, srgb, rep = true) { return new THREE.TextureLoader().loadAsync(this.base + f).then(t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.q.aniso; return t; }); }
 
   async build(time) {
+    if (!this.q.low) this.treeSet = await loadTrees(this.base, (f, a, r) => this.tex(f, a, r)).catch(() => null);
     const [road, roadN, grass, grassN, rock, rockN, gravel, trees, tuft, shrub] = await Promise.all([
       this.tex('road_d.jpg', 1), this.tex('road_n.jpg'), this.tex('grass_d.jpg', 1), this.tex('grass_n.jpg'), this.tex('rock_d.jpg', 1), this.tex('rock_n.jpg'),
       this.tex('gravel_d.jpg', 1), this.tex('trees.webp', 1, false), this.tex('grass.webp', 1, false), this.tex('shrub.webp', 1, false)]);
@@ -32,7 +34,7 @@ export class World {
 
   _sun() {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = this.q.shadow > 0; this.scene.add(this.sun, this.sun.target);
-    if (this.q.shadow) { this.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); const c = this.sun.shadow.camera, e = 26; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 260; this.sun.shadow.bias = -.00006; this.sun.shadow.normalBias = .02; }
+    if (this.q.shadow) { this.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); const c = this.sun.shadow.camera, e = this.shE = this.q.ao ? 40 : 28; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 260; this.sun.shadow.bias = -.00006; this.sun.shadow.normalBias = .02; this.sun.shadow.radius = this.q.ao ? 2.4 : 1.6; }
     this.scene.fog = new THREE.FogExp2(0xffffff, .0004);
   }
 
@@ -157,10 +159,11 @@ export class World {
   }
 
   // instanced meshes, split into spatial groups so culling works
-  _inst(geo, mat, list, cast) {
-    const cells = new Map(); for (const o of list) { const k = Math.floor(o.x / 340) + ',' + Math.floor(o.z / 340); (cells.get(k) || cells.set(k, []).get(k)).push(o); }
+  _inst(geo, mat, list, cast, far = 0) { // far: hidden beyond this many metres
+    const cell = far ? 90 : 340;
+    const cells = new Map(); for (const o of list) { const k = Math.floor(o.x / cell) + ',' + Math.floor(o.z / cell); (cells.get(k) || cells.set(k, []).get(k)).push(o); }
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), out = [];
-    for (const a of cells.values()) { const im = new THREE.InstancedMesh(geo, mat, a.length); a.forEach((o, i) => { E.set(o.rx || 0, o.r || 0, o.rz || 0); const s = o.s || 1; im.setMatrixAt(i, M.compose(P.set(o.x, o.y, o.z), Q.setFromEuler(E), Array.isArray(s) ? S.fromArray(s) : S.setScalar(s))); if (o.c) im.setColorAt(i, o.c); }); im.castShadow = !!cast; im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im); out.push(im); }
+    for (const a of cells.values()) { const im = new THREE.InstancedMesh(geo, mat, a.length); a.forEach((o, i) => { E.set(o.rx || 0, o.r || 0, o.rz || 0); const s = o.s || 1; im.setMatrixAt(i, M.compose(P.set(o.x, o.y, o.z), Q.setFromEuler(E), Array.isArray(s) ? S.fromArray(s) : S.setScalar(s))); if (o.c) im.setColorAt(i, o.c); }); im.castShadow = !!cast; im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im); out.push(im); if (far) (this.cullL ||= []).push({ im, c: im.boundingSphere.center, r: im.boundingSphere.radius + far }); }
     return out;
   }
 
@@ -187,16 +190,16 @@ export class World {
     const vs = `attribute vec4 inst;attribute vec3 inf;varying vec2 vUv2;varying float shd;varying float vH;
       vec3 bill(vec3 p,vec3 c,float s,vec3 rt){return c+rt*p.x*s*inf.z+vec3(0.,p.y*s,0.);}
       vec2 tile(vec2 u){float k=inf.x;u=clamp(u,.006,.994);return vec2((mod(k,4.)+u.x)/4.,1.-(floor(k/4.)+1.-u.y)/2.);}`;
-    const mat = new THREE.ShaderMaterial({ fog: true, uniforms: { ...THREE.UniformsLib.fog, m: { value: this.T.trees }, tint: this.lightTint }, side: THREE.DoubleSide,
+    const mat = new THREE.ShaderMaterial({ fog: true, uniforms: { ...THREE.UniformsLib.fog, m: { value: this.T.trees }, tint: this.lightTint, nearR: this.treeSet ? (this.near3 = new NearTrees(this.scene, this.treeSet, all, { R: this.q.ao ? 62 : 44, cap: this.q.ao ? 30 : 16, wind: this.time, tint: this.lightTint, far: this.farHook })).u.nearR : { value: 0 } }, side: THREE.DoubleSide,
       vertexShader: vs + `
       #include <fog_pars_vertex>
-      void main(){vec3 c=inst.xyz;vec3 d=cameraPosition-c;d.y=0.;vec3 rt=normalize(vec3(d.z,0.,-d.x));vec3 w=bill(position,c,inst.w,rt);vUv2=tile(uv);shd=inf.y;vH=uv.y;vec4 mvPosition=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*mvPosition;
+      varying float bd;void main(){vec3 c=inst.xyz;bd=distance(c,cameraPosition);vec3 d=cameraPosition-c;d.y=0.;vec3 rt=normalize(vec3(d.z,0.,-d.x));vec3 w=bill(position,c,inst.w,rt);vUv2=tile(uv);shd=inf.y;vH=uv.y;vec4 mvPosition=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
       }`,
-      fragmentShader: `uniform sampler2D m;uniform vec3 tint;varying vec2 vUv2;varying float shd;varying float vH;
+      fragmentShader: `uniform sampler2D m;uniform vec3 tint;uniform float nearR;varying float bd;varying vec2 vUv2;varying float shd;varying float vH;
       #include <fog_pars_fragment>
-      void main(){vec4 t=texture2D(m,vUv2);vec2 px=fwidth(vUv2)*vec2(2048.,1024.);float mip=max(0.,.5*log2(max(dot(px,px),1.)));float a=t.a*(1.+mip*.28);float e=max(fwidth(a),.0001);a=clamp((a-.45)/e+.5,0.,1.);if(a<.05)discard;
-      gl_FragColor=vec4(t.rgb*tint*shd*mix(.62,1.08,smoothstep(0.,.75,vH)),a);
+      void main(){if(nearR>1.&&bd<nearR){float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(ign<=1.-smoothstep(nearR-7.,nearR-1.,bd))discard;}vec4 t=texture2D(m,vUv2);vec2 px=fwidth(vUv2)*vec2(2048.,1024.);float mip=max(0.,.5*log2(max(dot(px,px),1.)));float a=t.a*(1.+mip*.28);float e=max(fwidth(a),.0001);a=clamp((a-.45)/e+.5,0.,1.);if(a<.05)discard;
+      if(vUv2.x>.75&&vUv2.y<.5)t.rgb*=vec3(.62,.86,.88);gl_FragColor=vec4(t.rgb*tint*shd*mix(.62,1.08,smoothstep(0.,.75,vH)),a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       #include <fog_fragment>
@@ -284,8 +287,12 @@ export class World {
   setLights(n, go) { this.lights.forEach((l, i) => l.material.color.set(go ? 0x2bff66 : i < n ? 0xff2010 : 0x1a0505)); }
   obstacle(x, z, r) { const cx = Math.floor(x / 12), cz = Math.floor(z / 12); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const g = this.treeGrid.get((cx + a) * 4096 + cz + b); if (g) for (const o of g) { const dx = x - o[0], dz = z - o[1], d = Math.hypot(dx, dz); if (d < o[2] + r) return { nx: dx / (d || 1), nz: dz / (d || 1), pen: o[2] + r - d }; } } return null; }
 
-  update(focus, dt) {
-    this.time.value += dt; const s = this.sun, e = 34, texel = 2 * e / (this.q.shadow || 1024);
+  // the phone cannot keep up: 1 no grass blades, 2 fewer full trees, 3 sun shadows every other frame
+  lite(n) { this.ln = n; if (this.lawn) this.lawn.mesh.visible = n < 1; if (n > 1 && this.near3) { this.near3.R = 30; this.near3.cap = 10; this.near3.last.x = 1e9; } }
+  update(focus, dt, cam) {
+    if (this.ln > 2) { this.r.shadowMap.autoUpdate = false; if (this.fr = !this.fr) this.r.shadowMap.needsUpdate = true; }
+    if (cam) { this.near3?.update(cam); if (this.cullL) for (const o of this.cullL) o.im.visible = o.c.distanceToSquared(cam.position) < o.r * o.r; }
+    this.time.value += dt; const s = this.sun, e = this.shE || 28, texel = 2 * e / (this.q.shadow || 1024);
     // snap the shadow frustum to texels so shadows do not shimmer
     const d = this.sunDir, r = new THREE.Vector3(-d.z, 0, d.x).normalize(), u = new THREE.Vector3().crossVectors(d, r); const a = Math.round(focus.dot(r) / texel) * texel, b = Math.round(focus.dot(u) / texel) * texel, c = focus.dot(d);
     s.target.position.set(0, 0, 0).addScaledVector(r, a).addScaledVector(u, b).addScaledVector(d, c); s.position.copy(s.target.position).addScaledVector(d, 150);
