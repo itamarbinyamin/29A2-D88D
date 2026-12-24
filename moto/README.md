@@ -9,7 +9,7 @@ Serve this folder with any static server over HTTPS (or `localhost`) and open `i
 | | Phone | Keyboard |
 |---|---|---|
 | Steer | arrows, slider or tilt (Settings) | A/D or arrows |
-| Throttle / brake | twist grip / brake disc on the right | W/S or arrows |
+| Throttle / brake (hold the brake after stopping to back up) | twist grip / brake disc on the right | W/S or arrows |
 | Wheelie / stoppie | bike icons above the throttle | Shift or F / E |
 | Rear brake (drift) | small disc | X |
 | Turbo | lightning on the left | T |

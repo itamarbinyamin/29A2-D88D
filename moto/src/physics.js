@@ -13,7 +13,7 @@ export class BikeSim {
   reset(s, lat = 0, v = 0) { return this.place(this.map.at(s, lat), v); }
   place(p, v = 0) {
     Object.assign(this, { x: p.x, z: p.z, y: p.y ?? 0, yaw: p.yaw, v, vy: 0, air: false, airT: 0, lean: 0, leanV: 0, steer: 0, pitch: 0, wheelie: 0, wv: 0, gpitch: 0, pv: 0, spun: 0, drift: 0, burn: 0, rpm: this.spec.idle, gear: 1, shiftT: 0, tuck: 0,
-      crash: 0, crashT: 0, slip: 0, skid: 0, shift: this.human ? 0 : undefined, thr: 0, brk: 0, wheelF: 0, wheelR: 0, dive: 0, diveV: 0, impact: 0, offroad: 0, acc: 0, vx: 0, vz: 0, ghostT: 2, scrape: 0, _gy: undefined, rag: null, landed: null });
+      crash: 0, crashT: 0, slip: 0, skid: 0, rev: 0, revT: 0, shift: this.human ? 0 : undefined, thr: 0, brk: 0, wheelF: 0, wheelR: 0, dive: 0, diveV: 0, impact: 0, offroad: 0, acc: 0, vx: 0, vz: 0, ghostT: 2, scrape: 0, _gy: undefined, rag: null, landed: null });
     this.map.locate(this.x, this.z, -1, this.loc); this.y = this.map.height(this.x, this.z, this.loc); this.s = this.loc.s; return this;
   }
   ground(x, z, hint) { return this.map.height(x, z, this.map.locate(x, z, hint, this._l)); }
@@ -49,6 +49,10 @@ export class BikeSim {
     let F = this.air ? 0 : drive - (v > .15 ? brake + eng + roll : Math.max(0, brake - drive)) - M * G * Math.sin(this.gpitch); if (this.burn > .3) F = -brake; F -= .6 * cda * v * v;
     const a = F / M; this.acc = lerp(this.acc, a, e(12)); this.v = Math.max(0, v + a * dt); if (this.v < .25 && inp.throttle < .04) this.v = 0;
 
+    // --- backing up: once stopped, keep holding the brake and the rider walks the bike backwards ---
+    this.revT = inp.reverse && inp.throttle < .1 && this.v < .3 && !this.air && !br && !bs ? this.revT + dt : 0;
+    const bk = this.revT > .3 ? 2.9 : 0; this.rev += clamp(bk - this.rev, -9 * dt, 2.6 * dt); if (this.rev > 0) { this.v = 0; this.rpm = lerp(this.rpm, S.idle * 1.35, e(6)); }
+
     // --- wheelie and stoppie: the bike balances over one wheel ---
     if (!this.air) {
       const R = Math.hypot(S.b, S.h), th = Math.atan2(S.h, S.b), bal = Math.PI / 2 - th; let w = this.wheelie, wv = this.wv, acc;
@@ -76,10 +80,11 @@ export class BikeSim {
     // rear brake breaks the back wheel loose
     const dT = br && !this.air && this.v > 6 && Math.abs(this.wheelie) < .1 ? (Math.abs(u) > .12 ? Math.sign(u) * (.30 + .42 * Math.abs(u)) : this.drift * .97) : this.human && this.slip > .04 && this.thr > .6 && Math.abs(this.lean) > .3 && !this.air ? Math.sign(this.lean) * Math.min(.13, .03 + this.slip * .3) : 0; this.drift = lerp(this.drift, dT, e(dT ? 3.6 : 4.2)); if (Math.abs(this.drift) < .002) this.drift = 0; if (Math.abs(this.drift) > .1) this.slip = Math.max(this.slip, Math.abs(this.drift) * 1.5);
     if (!this.air && this.burn < .3) { const yr = G * Math.tan(clamp(this.lean, -1.08, 1.08)) / vv + this.drift * 1.15 * smooth(4, 12, vv) * lerp(1, .55, smooth(20, 45, vv)); this.yaw += yr * dt; this.steer = lerp(this.steer, clamp(1.75 * yr / Math.max(vv, 2.2) - this.leanV * lerp(.035, .062, smooth(8, 22, vv)) - this.drift * .9, -.55, .55), e(14)); } else if (this.burn > .3) this.steer = lerp(this.steer, u * .4, e(8));
+    if (this.rev > .02) { this.steer = lerp(this.steer, u * .5, e(9)); this.yaw -= this.rev * Math.tan(this.steer) / 1.45 * dt; }
     if (off > .7 && Math.abs(this.lean) > .62 && vv > 17) this.skid += dt * 2.4; else this.skid = Math.max(0, this.skid - dt * 2); if (this.skid > .55) return this._wipe('low', 0);
 
     // --- integrate ---
-    const cx = Math.cos(this.yaw), cz = Math.sin(this.yaw), wb = S.wb || .7; this.vx = cx * this.v; this.vz = cz * this.v; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; map.locate(this.x, this.z, L.i, L);
+    const cx = Math.cos(this.yaw), cz = Math.sin(this.yaw), wb = S.wb || .7; const go = this.v - this.rev; this.vx = cx * go; this.vz = cz * go; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; map.locate(this.x, this.z, L.i, L);
     const o = map.solid(this.x, this.z, .38, L, this.y); if (o && this.bump(-o.nx, -o.nz, o.pen, o.soft)) return;
     const gy = map.height(this.x, this.z, L), fy = this.ground(this.x + cx * wb, this.z + cz * wb, L.i), ry = this.ground(this.x - cx * wb, this.z - cz * wb, L.i); let slope = Math.atan2(fy - ry, 2 * wb); if (Math.abs(slope) > .62) slope = 0; const cl = Math.max(2, this.v * .8), climb = clamp((gy - (this._gy ?? gy)) / dt, -60, cl); this._gy = gy;
     if (this.air) {
@@ -90,13 +95,13 @@ export class BikeSim {
 
     // --- suspension ---
     if (!this.air) this.gpitch = lerp(this.gpitch, slope, e(22)); const bumps = (noise(this.x * .9, this.z * .9) - .5) * (off + .05) * smooth(2, 18, this.v); const dv = clamp(-this.acc / G, -1, 1.05); this.diveV += ((dv * .05 + bumps * .07 - this.dive) * 210 - this.diveV * 17) * dt; this.dive += this.diveV * dt;
-    this.pitch = this.gpitch + this.wheelie; this.wheelR += (this.burn > .3 ? 26 : this.v + this.slip * 6 * this.thr) / S.wr * dt; this.wheelF += (this.wheelie > .03 ? this.v * .97 : this.v) / .3 * dt;
+    this.pitch = this.gpitch + this.wheelie; this.wheelR += (this.burn > .3 ? 26 : go + this.slip * 6 * this.thr) / S.wr * dt; this.wheelF += (this.wheelie > .03 ? go * .97 : go) / .3 * dt;
     if (gy < map.sea) return this._wipe('water', 0);
   }
 
   // hit something: (nx,nz) points into it. returns true when it ends in a crash
   bump(nx, nz, pen, soft = 0) {
-    const vn = this.vx * nx + this.vz * nz; this.x -= nx * pen; this.z -= nz * pen; if (vn <= 0) return false; this.impact = Math.max(this.impact, vn / 10); if (vn > (soft ? 15 : 8.5)) { this._wipe('high', 1, nx, nz); return true; }
+    const vn = this.vx * nx + this.vz * nz; this.x -= nx * pen; this.z -= nz * pen; if (vn <= 0) return false; if (this.rev > .02) { this.rev = 0; this.vx = this.vz = 0; return false; } this.impact = Math.max(this.impact, vn / 10); if (vn > (soft ? 15 : 8.5)) { this._wipe('high', 1, nx, nz); return true; }
     const tx = this.vx - nx * vn, tz = this.vz - nz * vn, vt = Math.hypot(tx, tz); if (vt > 1.5) { this.scrape = 1; this.yaw += wrap(Math.atan2(tz, tx) + Math.sign(wrap(Math.atan2(tz, tx) - Math.atan2(nz, nx))) * .03 - this.yaw); this.v = vt * (1 - Math.min(.3, vn * .02)); this.leanV -= Math.sign(nx * -this.vz + nz * this.vx) * vn * .14; } else { this.v *= .15; this.wheelie = 0; this.wv = 0; } this.vx = Math.cos(this.yaw) * this.v; this.vz = Math.sin(this.yaw) * this.v; return false;
   }
 

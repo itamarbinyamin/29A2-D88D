@@ -30,6 +30,6 @@ export class Input {
     if (this.opt.steer === 'tilt' && this.tiltOk) { const d = this.tilt * 57.3, a = Math.abs(d); s = Math.sign(d) * clamp((a - 1.8) / 24, 0, 1); }
     for (const g of navigator.getGamepads?.() || []) if (g) { if (Math.abs(g.axes[0]) > .08) s = g.axes[0]; t = Math.max(t, g.buttons[7]?.value || 0); b = Math.max(b, g.buttons[6]?.value || 0); if (g.buttons[0]?.pressed) this.wheelie = 1; if (g.buttons[1]?.pressed) this.stoppie = 1; if (g.buttons[2]?.pressed) this.rear = 1; if (g.buttons[3]?.pressed || g.buttons[5]?.pressed) this.turbo = 1; }
     if (this.turbo && !b) t = 1; if (this.wheelie && !b && t < .75) t = .75; // the wheelie button feeds its own throttle
-    if (this.opt.auto && !b) t = 1; this.throttle = b > .3 && !(v < 1.5 && t > .5) ? 0 : t; this.brake = b; this.steer = s; return this;
+    if (this.opt.auto && !b) t = 1; this.throttle = b > .3 && !(v < 1.5 && t > .5) ? 0 : t; this.brake = b; this.reverse = b > .5; this.steer = s; return this;
   }
 }
