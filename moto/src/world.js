@@ -299,7 +299,7 @@ export class World {
   obstacle(x, z, r) { const cx = Math.floor(x / 12), cz = Math.floor(z / 12); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const g = this.treeGrid.get((cx + a) * 4096 + cz + b); if (g) for (const o of g) { const dx = x - o[0], dz = z - o[1], d = Math.hypot(dx, dz); if (d < o[2] + r) return { nx: dx / (d || 1), nz: dz / (d || 1), pen: o[2] + r - d }; } } return null; }
 
   // the phone cannot keep up: 1 no grass blades, 2 fewer full trees, 3 sun shadows every other frame
-  lite(n) { this.ln = n; if (this.lawn) this.lawn.mesh.visible = n < 1; if (n > 1 && this.near3) { this.near3.R = 30; this.near3.cap = 10; this.near3.last.x = 1e9; } }
+  lite(n) { this.ln = n; if (this.lawn) this.lawn.mesh.visible = n < 1; if (this.crowd) { this.crowd.R = n > 1 ? 30 : 46; this.crowd.cap = n > 1 ? 3 : 6; } if (n > 1 && this.near3) { this.near3.R = 30; this.near3.cap = 10; this.near3.last.x = 1e9; } }
   update(focus, dt, cam) {
     if (this.ln > 2) { this.r.shadowMap.autoUpdate = false; if (this.fr = !this.fr) this.r.shadowMap.needsUpdate = true; }
     if (cam && !(this.ln > 0)) this.lawn?.update(cam);

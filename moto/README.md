@@ -44,6 +44,7 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 - `world.js`: rendering of terrain, road, trees, sea, sky and props
 - `physics.js`: motorcycle dynamics, crashes and computer riders
 - `bike.js`: bike and rider models, rider posing
+- `people.js`: the crowd on the pavements, placed by the shared clock
 - `nature.js`: scanned trees near the camera, blades of grass that travel with it
 - `motion.js`: suspension at each wheel and the spring-driven rider body, worked out from the bike's motion so friends and rivals move the same way
 - `net.js`, `audio.js`, `input.js`, `main.js`: rooms, synthesised sound, controls, game flow and UI
@@ -53,5 +54,6 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 - Motorbikes, cars and building fronts: made for this game in Blender. The bikes follow the proportions of real motorcycle classes, with invented names and no maker logos. Button pictures and mode cards are renders of the game's own models.
 - Rider and helmet: modelled for this game in Blender.
 - Ground, road, rock and leather textures, skies, boulder, the scanned trees behind both the near models and the far pictures, road cracks and the air conditioner: [Poly Haven](https://polyhaven.com), CC0.
+- Passers-by and the rider (bodies, clothes, hair): MakeHuman community data as packed in `ara3d-data`, CC0.
 - Street rider: body, clothes and shoes from MakeHuman, CC0.
 - Fonts: Rubik, Squada One and Michroma, SIL Open Font License 1.1. Libraries: three.js, PeerJS and MQTT.js, MIT.

@@ -6,6 +6,7 @@ import { BX, BZ, NX, NZ, HALF, SIDE, X0, Z0, X1, Z1, RING, NS, EW, PY, ringD } f
 import { tree, palm, floraMat } from './flora.js';
 import { PUD } from './fx.js';
 import { loadTrees, Lawn, BLADE } from './nature.js';
+import { loadPeople, Crowd } from './people.js';
 import { fbm } from './track.js';
 // sun shade of the whole town: one depth picture of the buildings taken from the sun
 function boxBlur(src, w, h, r) { // two rounds of a running mean in each direction
@@ -36,11 +37,11 @@ export class CityWorld extends World {
     this.city = this.track; this.models = models; const names = ['brick', 'stucco', 'glass', 'ribbon', 'modern', 'stone', 'shops']; const T = this.T = {};
     const load = async (k, file, srgb, rep) => { T[k] = await this.tex(file, srgb, rep); };
     await Promise.all([load('asph', 'asph_d.webp', 1), load('asphN', 'asph_n.webp'), load('pave', 'pave_d.webp', 1), load('paveN', 'pave_n.webp'), load('grass', 'grass_d.jpg', 1), load('grassN', 'gr_n.webp'), load('gravel', 'gravel_d.jpg', 1), load('rock', 'rock_d.jpg', 1), load('rockN', 'rk_n.webp'), load('crk', 'crk.webp'), load('ac', 'ac.jpg', 1, false), load('trees', 'trees.webp', 1, false), load('green', 'green.webp', 1, false), load('plaza', 'plaza_d.webp', 1), load('wall', 'wall_d.webp'), ...names.flatMap(n => [load(n, `fac_${n}.webp`, 1), load(n + 'N', `fac_${n}_n.webp`), load(n + 'H', `fac_${n}_h.webp`)])]);
-    if (!this.q.low) this.treeSet = await loadTrees(this.base, (f, a, r) => this.tex(f, a, r)).catch(() => null); this.farHook = { u: this.farU, fn: FAR };
+    if (!this.q.low) this.treeSet = await loadTrees(this.base, (f, a, r) => this.tex(f, a, r)).catch(() => null); this.farHook = { u: this.farU, fn: FAR }; const folk = this.q.low ? null : await loadPeople(this.base, (f, a, r) => this.tex(f, a, r)).catch(() => null);
     const step = async fn => { fn.call(this); this.onProgress?.(); await new Promise(r => setTimeout(r)); };
     this._sun(); this.scene.fog = new THREE.FogExp2(0xffffff, .0004); this._lampMap();
     await step(this._ground); await step(this._slabs); await step(this._buildings); await step(this._ramps); await step(this._furniture); await step(this._details); await step(this._range); await step(this._props); await step(this._greens); await step(this._sea); await step(this._pools); this.sea.position.y = -1.6; this.sea.rotation.y = 0;
-    await this.setTime(time);
+    if (folk) this.crowd = new Crowd(this, folk, this.city, this.q); await this.setTime(time);
   }
   get envTint() { return [1.16, 1, .84]; }
   setLights() { }
