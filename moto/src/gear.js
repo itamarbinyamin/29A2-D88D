@@ -10,7 +10,7 @@ export async function loadGear(base, ktx2) {
   return G = { bones: h.bones, geo, map, normalMap, orm };
 }
 function jacketMat(U) {
-  const m = new THREE.MeshPhysicalMaterial({ map: G.map, normalMap: G.normalMap, roughnessMap: G.orm, metalnessMap: G.orm, aoMap: G.orm, metalness: 1, roughness: 1, clearcoat: .22, clearcoatRoughness: .42, side: THREE.DoubleSide }); m.normalScale.set(1.25, 1.25); m.name = 'jacket';
+  const m = new THREE.MeshPhysicalMaterial({ map: G.map, normalMap: G.normalMap, roughnessMap: G.orm, metalnessMap: G.orm, aoMap: G.orm, metalness: 1, roughness: 1, clearcoat: .07, clearcoatRoughness: .5, side: THREE.DoubleSide }); m.normalScale.set(1.6, 1.6); m.name = 'jacket';
   // the picture's own shading stays, its colour becomes the one the player picked
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 jc,ja;uniform float nk;').replace('#include <map_fragment>', 'if(length(vViewPosition)<nk)discard;{vec3 t=texture2D(map,vMapUv).rgb;float l=dot(t,vec3(.33));diffuseColor.rgb=jc*clamp(l/.022,.25,2.2);}'); };
   m.customProgramCacheKey = () => 'jacket'; return m;

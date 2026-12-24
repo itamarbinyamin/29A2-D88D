@@ -89,3 +89,21 @@ Compared with the previous lab version, same desktop machine and software render
 
 Known limits: no frame rate from a real iPhone yet; shop fronts, passers-by and street trees are the same models as before in better light; other riders use the light bike model; grandstands and boards on the salt cannot be bumped into; Low quality has no film grading, reflections or depth of field.
 
+
+## Models round: motorcycles, rider's gear, pits
+
+- All eleven motorcycles are now licensed professional models (nine different sources and one shared by motocross and supermoto). The former ones are in git history (`git checkout de5b412 -- moto/assets/b_*.glb`), next to their poses in `src/bikes.js`.
+- `src/gear.js`: leather jacket and boots skinned to the rider; `helmets.glb`: road and dirt helmets. Rider's colours still apply to them.
+- Pit building with thirteen garages on the speed strip (`_pits`, `_pitBikes` in `src/strip.js`), menu pictures taken again.
+- Sources, authors, licences and sizes: [ASSETS.md](ASSETS.md).
+- `physics.js`, `missions.js` and `net.js` are the same files as in production.
+
+Measured on a desktop with a software renderer (only the ratio to the round before, 228a9dc, means something; it is not an iPhone figure):
+
+| | City | Island | Speed strip |
+|---|---|---|---|
+| Work per frame against 228a9dc | 104% | 92% | 97% |
+| Texture memory asked for | 438 MB | 276 MB | 307 MB |
+| Geometry memory | 30 MB | 43 MB | 47 MB |
+
+Downloaded up to the first city ride: about 30 MB. No real device has been measured yet.
