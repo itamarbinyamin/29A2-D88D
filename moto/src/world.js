@@ -4,10 +4,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF, RAIL_AT, WORLD, START_S, mulberry, fbm, noise, smooth, clamp } from './track.js';
 
 export const TIMES = {
-  day:    { name: 'Day', el: 48, sun: 0xfff1dc, sunI: 3.3, env: .62, fog: 0xb9c8da, fogD: .00030, sky: 2.0, tree: [1.12, 1.08, 1.0], exposure: .92, sea: 0x0b3350 },
-  sunset: { name: 'Sunset', el: 11, sun: 0xffb070, sunI: 3.9, env: .95, fog: 0xc9bfb0, fogD: .00050, sky: 1.5, tree: [1.05, .84, .64], exposure: 1.12, sea: 0x103040 },
+  day:    { name: 'Day', el: 48, sunGlow: 1.3, sun: 0xfff1dc, sunI: 3.3, env: .62, fog: 0xb9c8da, fogD: .00030, sky: 2.0, tree: [1.12, 1.08, 1.0], exposure: .92, sea: 0x0b3350 },
+  sunset: { name: 'Sunset', el: 11, sunGlow: 3.2, sun: 0xffb070, sunI: 3.9, env: .95, fog: 0xc9bfb0, fogD: .00050, sky: 1.5, tree: [1.05, .84, .64], exposure: 1.12, sea: 0x103040 },
   rain:   { name: 'Rain', el: 42, sun: 0xdfe6ee, sunI: .5, env: .42, fog: 0x6f7b88, fogD: .0014, sky: .62, tree: [.62, .66, .68], exposure: 1.02, sea: 0x24343f, wet: 1 },
-  night:  { name: 'Night', el: 38, sun: 0xa9c4ff, sunI: .42, env: .42, fog: 0x0e1420, fogD: .00085, sky: .22, tree: [.13, .15, .19], exposure: 1.18, sea: 0x03080f, night: 1, wet: .75 },
+  night:  { name: 'Night', el: 38, sunGlow: .10, sun: 0xa9c4ff, sunI: .42, env: .42, fog: 0x0e1420, fogD: .00085, sky: .22, tree: [.13, .15, .19], exposure: 1.18, sea: 0x03080f, night: 1, wet: .75 },
 };
 const SUN_AZ = -.62; // where the sun of the panorama is turned to
 
