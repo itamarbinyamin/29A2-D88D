@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { World } from './world.js';
+import { ORIG } from './texload.js';
 import { BX, BZ, NX, NZ, HALF, SIDE, X0, Z0, X1, Z1, RING, NS, EW, PY, ringD } from './city.js';
 import { tree, palm, floraMat } from './flora.js';
 import { PUD } from './fx.js';
@@ -67,8 +68,11 @@ export class CityWorld extends World {
   giAt(x, y, z) { const t = this.gi; if (!t) return 1; const i = Math.round((x + 492) / 6), j = Math.round((z + 309) / 6), k = clamp(Math.round(Math.log(1 + Math.max(0, y - .5) / 3) / .4429), 0, 7); if (i < 1 || j < 1 || i > 162 || j > 102) return 1; const o = ((k * 104 + j) * 164 + i) * 4, d = t.image.data; return (d[o] + d[o + 1] + d[o + 2]) / 382.5; }
   async setTime(n) { await this._light(n).catch(e => console.warn('light volume', e)); await super.setTime(n); }
   onTime(t) { this.farU.cld.value.z = t.night || t.wet === 1 ? 0 : t.el < 20 ? .25 : .55; this.scene.environmentIntensity = t.env * (t.night ? 1 : t.el < 20 ? 1.05 : 2.35); this.lampHead.emissiveIntensity = t.night ? 9 : 0; this.lightTint.value.multiplyScalar(t.night ? 1.6 : 1); if (t.wet === 1) this.scene.environmentIntensity = t.env * 1.5; this._far(this.q.low); if (!this.q.low) this._mirror(); }
+  // the far shadow map is 80 MB: let it go with the rest and draw it again on return
+  sleep() { super.sleep(); if (ORIG || !this.farRT) return; this.farRT.depthTexture.dispose(); this.farRT.dispose(); this.farRT = null; this.farU.farT.value = null; }
+  wake() { super.wake(); if (this.farU && !this.farRT) this._far(this.q.low); }
   _far(low) { // called whenever the sun moves
-    const u = this.farU, S = low ? 2048 : 4096; if (!this.farRT) { this.farRT = new THREE.WebGLRenderTarget(S, S, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.farRT.depthTexture = new THREE.DepthTexture(S, S, THREE.UnsignedIntType); this.farCam = new THREE.OrthographicCamera(-600, 600, 600, -600, 10, 2400); this.farCam.layers.set(1); u.farT.value = this.farRT.depthTexture; }
+    const u = this.farU, S = low ? 2048 : 4096; if (!this.farRT) { this.farRT = new THREE.WebGLRenderTarget(S, S, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: ORIG ? THREE.RGBAFormat : THREE.RedFormat }); this.farRT.depthTexture = new THREE.DepthTexture(S, S, THREE.UnsignedIntType); this.farCam = new THREE.OrthographicCamera(-600, 600, 600, -600, 10, 2400); this.farCam.layers.set(1); u.farT.value = this.farRT.depthTexture; }
     const c = this.farCam, d = this.sunDir; c.position.copy(d).multiplyScalar(1100); c.up.set(0, 1, 0); c.lookAt(0, 0, 0); c.updateMatrixWorld(); const bb = new THREE.Box2(), v = new THREE.Vector3(); for (const x of [X0 - 10, X1 + 10]) for (const z of [Z0 - 10, Z1 + 10]) for (const y of [0, 60]) { v.set(x, y, z).applyMatrix4(c.matrixWorldInverse); bb.expandByPoint(new THREE.Vector2(v.x, v.y)); } c.left = bb.min.x; c.right = bb.max.x; c.bottom = bb.min.y; c.top = bb.max.y; c.updateProjectionMatrix();
     const s = this.scene, r = this.r, bg = s.background, om = s.overrideMaterial, sh = r.shadowMap.autoUpdate, t0 = r.getRenderTarget(); s.overrideMaterial = this.farMat ||= new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }); r.shadowMap.autoUpdate = false; u.farK.value = 0; r.setRenderTarget(this.farRT); r.clear(); r.render(s, c); s.overrideMaterial = null; if (this.near3) { this.treeSh ||= this.near3.shadowSet(s, this.treeSet, t => t.x > X0 - 20 && t.x < X1 + 20 && t.z > Z0 - 20 && t.z < Z1 + 20); c.layers.set(2); const ac = r.autoClear; r.autoClear = false; r.render(s, c); r.autoClear = ac; c.layers.set(1); } r.setRenderTarget(t0); s.overrideMaterial = om; r.shadowMap.autoUpdate = sh; u.farM2.value.set(1 / (c.right - c.left), 1 / (c.top - c.bottom)); u.farM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); u.farK.value = 1; }
   // street light falling on the ground, drawn once into a small map (also read by the bikes)

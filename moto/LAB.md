@@ -1,0 +1,43 @@
+# Performance lab copy
+
+An isolated copy of the game (branch `claude/moto-perf-lab`). The game itself is untouched; its backup is the branch `claude/moto-backup-7072a71`.
+
+## Testing on an iPhone 17
+
+1. Charge above 50%, unplug, turn Low Power Mode off, let the phone cool down for a few minutes, close other tabs.
+2. Open the lab link in Safari with `?diag=1` at the end. Hold the phone sideways.
+3. Tap the green numbers at the top. Tap **BENCHMARK 3 MIN** and leave the phone alone. The bike rides a fixed route: city, island, speed strip, a minute each.
+4. Tap **COPY REPORT** and keep the text.
+5. Tap **USE ORIGINAL TEXTURES**. The page reloads. Let the phone cool for five minutes and repeat steps 3 and 4. If Safari closes the page by itself, write that down: it ran out of memory.
+6. Go back with **USE NEW TEXTURES**, tap **ENDURANCE 10 MIN** and copy that report too.
+
+What to look at: `fps avg`, `1% low`, and in the endurance run the change between `first part` and `last part`. A clear drop means the phone got warm.
+Not available in Safari: JavaScript memory, temperature, and possibly GPU time (shown as `–`).
+`quality step` above 0 during ordinary play means the game lowered its quality to keep up. During a benchmark it stays at full quality on purpose.
+
+## Switches
+
+- `?diag=1` or Settings > Diagnostics: measuring tools. Off by default; then no WebGL call is wrapped.
+- `?tex=orig`: original pictures and the original memory behaviour, for comparison.
+
+## What changed
+
+- `src/diag.js` (new): overlay, benchmark, endurance run, report; counts what is allocated at the WebGL calls.
+- `src/texload.js` (new): one loader for all pictures of the worlds, shared between maps, with KTX2 copies and a way back to the originals.
+- `src/world.js`, `src/cityworld.js`: one-channel height maps, shadow maps without unused colour bytes, pictures released when leaving a map.
+- `src/garage.js`: two small glass props no longer force a second drawing of the whole room.
+- `src/main.js`, `index.html`, `style.css`: wiring and the setting.
+- `assets/*.ktx2`, `assets/street.k.glb`, `assets/room.k.glb`: new files next to the originals. No asset was deleted.
+
+UASTC (ASTC 4x4 on an iPhone, 1 byte a pixel) is used for normal maps, cut-out pictures, skies, clothes and the ground close to the camera; ETC1S (ETC2, half a byte) for other colour pictures. Left alone: small pictures, baked light maps, the light volume, garage normal maps and the sign sheet, where compression showed.
+
+## Allocated by the game (desktop browser, 1748x804, High; a count of WebGL requests, not of iPhone memory)
+
+| | textures before | after | multisample buffers before | after |
+|---|---|---|---|---|
+| Garage | 338 MB | 188 MB | 166 MB | 67 MB |
+| City | 985 MB | 381 MB | 166 MB | 64 MB |
+| then Island | 1216 MB | 199 MB | 166 MB | 64 MB |
+| then Speed strip | 1361 MB | 186 MB | 166 MB | 64 MB |
+
+The price is a larger download: about 38 MB instead of 18 MB up to the first ride in the city.

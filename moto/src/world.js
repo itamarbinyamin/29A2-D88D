@@ -1,4 +1,4 @@
-import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { texture, ktx, texturesOf, ORIG } from './texload.js';
 import { NearTrees, loadTrees, Lawn, BLADE } from './nature.js';
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
@@ -18,7 +18,7 @@ function canvasTex(w, h, draw, srgb = true) { const c = document.createElement('
 export class World {
   constructor(track, renderer, q, base, onProgress) { this.track = track; this.r = renderer; this.q = q; this.base = base; this.onProgress = onProgress; this.scene = new THREE.Scene(); this.trees = []; this.treeGrid = new Map(); this.time = { value: 0 }; this.lightTint = { value: new THREE.Vector3(1, 1, 1) }; this.night = { value: 0 }; this.wet = { value: 0 }; }
 
-  tex(f, srgb, rep = true) { return new THREE.TextureLoader().loadAsync(this.base + f).then(t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.q.aniso; return t; }); }
+  tex(f, srgb, rep = true) { return texture(this.r, this.base, f, { srgb, rep, aniso: this.q.aniso }); }
 
   async build(time) {
     if (!this.q.low) this.treeSet = await loadTrees(this.base, (f, a, r) => this.tex(f, a, r)).catch(() => null);
@@ -33,7 +33,7 @@ export class World {
     await this.setTime(time);
   }
   // GPU-compressed colour picture
-  async big(file) { const kt = World.kt ||= new KTX2Loader().setTranscoderPath(this.base.replace('assets/', 'basis/')).setWorkerLimit(3).detectSupport(this.r), t = await kt.loadAsync(this.base + file.replace('.webp', '.ktx2')); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.q.aniso; t.needsUpdate = true; return t; }
+  async big(file) { const t = await ktx(this.r, this.base).loadAsync(this.base + file.replace('.webp', '.ktx2')); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.q.aniso; t.needsUpdate = true; return t; }
   onTime(t) { this.scene.environmentIntensity = t.env * (t.night ? 1 : t.wet === 1 ? 1.3 : t.el < 20 ? 1.2 : 2.15); if (!this.q.low) { const p = this.track.at(START_S - 10, 0); this.mirP = new THREE.Vector3(p.x, p.y + 5, p.z); this._mirror(); } }
   _mirror() { // one picture of the town from the main square, used by everything made of glass
     const r = this.r, rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), c = new THREE.CubeCamera(1, 5000, rt); c.position.copy(this.mirP || new THREE.Vector3(-60, 24, 215)); this.scene.add(c); const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; if (this.near3) this.near3.u.nearR.value = 0; for (const m of this.glassMats || []) { m.envMap = null; m.needsUpdate = true; } c.update(r, this.scene); r.shadowMap.autoUpdate = sh; if (this.near3) this.near3.last.x = 1e9; c.removeFromParent(); const pm = new THREE.PMREMGenerator(r), e = pm.fromCubemap(rt.texture); pm.dispose(); rt.dispose(); this.mirror?.dispose(); this.mirror = e; for (const m of this.glassMats || []) { m.envMap = e.texture; m.envMapIntensity = this.night.value ? 1.4 : 1.9; m.needsUpdate = true; } for (const m of this.carMats || []) { m.envMap = e.texture; m.envMapIntensity = this.night.value ? 1.1 : 1.5; m.needsUpdate = true; } }
@@ -41,6 +41,12 @@ export class World {
   get envTint() { return [1.24, 1, .74]; }
   get lift() { return this.giAt || this.timeCfg.night ? 1 : 1.16; } // open country is shot a little brighter than the streets
 
+  // three.js would make the same map with four unused colour bytes for every pixel; only the depth is ever read
+  _shadowMap() { if (ORIG) return; const n = this.q.shadow, m = this.sun.shadow.map = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat }), d = m.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; this.sun.shadow.camera.updateProjectionMatrix(); /* three.js does this only for maps it makes itself */ }
+  // leaving a map: its pictures and its shadow map go, and come back by themselves on return
+  textures() { return texturesOf(this.scene, [...Object.values(this.T || {}), this.scene.environment, this.gi, ...(this.used || [])]); }
+  sleep() { if (ORIG || !this.sun?.shadow.map) return; const m = this.sun.shadow.map; m.depthTexture?.dispose(); m.dispose(); this.sun.shadow.map = null; }
+  wake() { }
   _sun() {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = this.q.shadow > 0; this.scene.add(this.sun, this.sun.target);
     if (this.q.shadow) { this.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); const c = this.sun.shadow.camera, e = this.shE = this.q.ao ? 40 : 28; c.left = c.bottom = -e; c.right = c.top = e; c.near = 1; c.far = 260; this.sun.shadow.bias = -.00006; this.sun.shadow.normalBias = .02; this.sun.shadow.radius = this.q.ao ? 2.4 : 1.6; }
@@ -234,7 +240,7 @@ export class World {
   // level spots a little way off the road, in clusters
   _sites() { if (this.houses) return; const tr = this.track, R = mulberry(733), H = this.houses = [], L = {}; for (let t = 0; t < 9000 && H.length < (this.q.low ? 16 : 40); t++) { const s = R() * tr.length; if (fbm(s / 260, 3.7, 2) < .42) continue; const side = R() < .5 ? -1 : 1, a = tr.at(s, side * (21 + R() * 34)); tr.locate(a.x, a.z, -1, L); if (Math.hypot(a.x - tr.x[L.i], a.z - tr.z[L.i]) < 20) continue; const y = tr.height(a.x, a.z, L); if (y < 4.5) continue; let lo = y, hi = y; for (const [dx, dz] of [[6, 5], [-6, 5], [6, -5], [-6, -5]]) { tr.locate(a.x + dx, a.z + dz, -1, L); const q = tr.height(a.x + dx, a.z + dz, L); lo = Math.min(lo, q); hi = Math.max(hi, q); } if (hi - lo > 3.4 || H.some(h => Math.hypot(h.x - a.x, h.z - a.z) < 17)) continue; const p = tr.at(s, 0); H.push({ x: a.x, z: a.z, y: hi - .15, lo, r: Math.atan2(p.x - a.x, p.z - a.z) + (R() - .5) * .25, w: 9 + Math.floor(R() * 3) * 1.5, d: 7.5 + R() * 2, f: 1 + (R() < .55 ? 1 : 0), c: Math.floor(R() * 6), v: R() }); } }
   async _village() {
-    this._sites(); const H = this.houses; if (!H.length) return; const [wall, wn, tile, tn] = await Promise.all([this.big('fac_stucco.webp').catch(() => this.tex('fac_stucco.webp', 1)), this.tex('fac_stucco_n.webp'), this.tex('tile_d.webp', 1), this.tex('tile_n.webp')]);
+    this._sites(); const H = this.houses; if (!H.length) return; const [wall, wn, tile, tn] = await Promise.all([this.big('fac_stucco.webp').catch(() => this.tex('fac_stucco.webp', 1)), this.tex('fac_stucco_n.webp'), this.tex('tile_d.webp', 1), this.tex('tile_n.webp')]); (this.used ||= []).push(wn);
     const COL = [[1.05, 1.02, .98], [1.05, .86, .62], [.98, .70, .56], [.80, .88, .92], [1.02, .95, .80], [.88, .92, .78]], A = () => ({ P: [], N: [], U: [], C: [], I: [] }), W = A(), T = A(), S = A(); const quad = (o, h, a, uv, c) => { const cs = Math.cos(h.r), sn = Math.sin(h.r), v = a.map(([x, y, z]) => new THREE.Vector3(h.x + x * cs + z * sn, h.y + y, h.z - x * sn + z * cs)), n = new THREE.Vector3().subVectors(v[1], v[0]).cross(new THREE.Vector3().subVectors(v[2], v[0])).normalize(), s = o.P.length / 3; v.forEach((p, i) => { o.P.push(p.x, p.y, p.z); o.N.push(n.x, n.y, n.z); o.U.push(...uv[i]); o.C.push(...c); }); o.I.push(s, s + 1, s + 2); if (a.length > 3) o.I.push(s, s + 2, s + 3); };
     const box = (o, h, x0, y0, z0, x1, y1, z1, c) => { for (const a of [[[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]]) quad(o, h, a, [[0, 0], [1, 0], [1, 1], [0, 1]], c); };
     for (const h of H) { const w = h.w / 2, d = h.d / 2, e = h.f * 3.4, c = COL[h.c], rh = d * .62, ov = .55, u0 = Math.floor(h.v * 4) / 4, bays = q => Math.max(1, Math.round(q / 3)) / 4; const wl = (a, b, l) => quad(W, h, [[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], e, b[1]], [a[0], e, a[1]]], [[u0, 0], [u0 + bays(l), 0], [u0 + bays(l), h.f / 3], [u0, h.f / 3]], c); wl([-w, d], [w, d], h.w); wl([w, d], [w, -d], h.d); wl([w, -d], [-w, -d], h.w); wl([-w, -d], [-w, d], h.d);
@@ -326,6 +332,7 @@ export class World {
   // the phone cannot keep up: 1 no grass blades, 2 fewer full trees, 3 sun shadows every other frame
 lite(n) { this.ln = n; if (this.lawn) this.lawn.mesh.visible = n < 1; const hi = this.q.ao; if (this.crowd) { this.crowd.R = n > 1 ? 30 : n ? 46 : hi ? 72 : 48; this.crowd.cap = n > 1 ? 3 : n ? 6 : hi ? 9 : 6; } if (this.near3) { this.near3.R = n > 1 ? 30 : hi ? 62 : 44; this.near3.cap = n > 1 ? 10 : hi ? 30 : 16; this.near3.last.x = 1e9; } if (n < 3) this.r.shadowMap.autoUpdate = true; }
   update(focus, dt, cam) {
+    if (this.sun.castShadow && !this.sun.shadow.map) this._shadowMap(); // here and no earlier: the mirror picture is taken before any shadow is drawn
     if (this.ln > 2) { this.r.shadowMap.autoUpdate = false; if (this.fr = !this.fr) this.r.shadowMap.needsUpdate = true; }
     if (cam && !(this.ln > 0)) this.lawn?.update(cam);
     if (cam) { this.near3?.update(cam); if (this.cullL) for (const o of this.cullL) o.im.visible = o.c.distanceToSquared(cam.position) < o.r * o.r; }
