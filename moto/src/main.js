@@ -12,7 +12,7 @@ import { BikeSim, AI } from './physics.js';
 import { BIKES, IDS, specOf, topSpeed } from './bikes.js';
 import { Strip, StripWorld, LOOP } from './strip.js';
 import { initAds, adBreak, adReward } from './ads.js';
-import { PAY_URL, codeOk } from './shop.js';
+import { PAY_URL, PAYPAL_ID, payButtons, codeOk } from './shop.js';
 import { BikeModel, COLORS, RIMS, PATS, LOOK, cleanLook } from './bike.js';
 import { Garage } from './garage.js';
 import { tuneUI } from './tune.js';
@@ -183,10 +183,12 @@ function garageUI() {
 }
 // ---------- ads and the real-money bike ----------
 let adT = 0; const ad = name => net || qs.has('noads') ? Promise.resolve() : adBreak(name); // never in a friends' room: everyone there starts together
-function openShop(id) { const b = BIKES[id]; $('shN').textContent = b.name; $('shP').textContent = '₪' + b.nis; $('shPay').disabled = !PAY_URL; $('shPay').textContent = PAY_URL ? `PAY ₪${b.nis}` : 'PAYMENT OPENS SOON'; $('shE').textContent = ''; $('shC').value = ''; $('shop').hidden = false; }
+function openShop(id) { const b = BIKES[id]; $('shN').textContent = b.name; $('shP').textContent = '₪' + b.nis; $('shPay').hidden = !!PAYPAL_ID; $('shPay').disabled = !PAY_URL; $('shPay').textContent = PAY_URL ? `PAY ₪${b.nis}` : 'PAYMENT OPENS SOON'; $('shE').textContent = ''; $('shC').value = ''; $('shop').hidden = false;
+  const say = t => { $('shM').textContent = t; }; say(''); if (PAYPAL_ID) payButtons($('shPP'), { amount: b.nis, what: `MOTO RIDERS: ${b.name}`, say, paid: no => { prof.paid = { no, t: Date.now() }; giveJet(); toast(`Payment received. Order ${no}`, 6000); } }).catch(e => { console.warn('payment', e); say('The payment options did not load. Check the connection and open this again'); }); }
+function giveJet() { prof.own.jet ||= {}; prof.bike = gId = 'jet'; saveProf(); $('shop').hidden = true; sound.start(); sound.cash(); garage(); }
 function shopUI() {
   $('shX').onclick = () => { $('shop').hidden = true; }; $('shPay').onclick = () => { if (PAY_URL) window.open(PAY_URL, '_blank', 'noopener'); };
-  $('shF').onsubmit = async e => { e.preventDefault(); if (!await codeOk($('shC').value)) { $('shE').textContent = 'This code does not work. Check it and try again'; return; } prof.own.jet ||= {}; prof.bike = gId = 'jet'; saveProf(); $('shop').hidden = true; sound.start(); sound.cash(); toast('The Zentra X1000 is yours. Try it on the speed strip', 4500); garage(); };
+  $('shF').onsubmit = async e => { e.preventDefault(); if (!await codeOk($('shC').value)) { $('shE').textContent = 'This code does not work. Check it and try again'; return; } giveJet(); toast('The Zentra X1000 is yours. Try it on the speed strip', 4500); };
   $('bTry').onclick = async () => { gesture(); if (!await adReward('trial')) { toast('Watch the ad to the end for a free ride'); return; } trial = gId; await freeRide('strip'); toast('One free ride. Hold the throttle', 4000); };
   $('bAdC').onclick = async () => { gesture(); if (!await adReward('cash')) { toast('Watch the ad to the end to get the cash'); return; } earn(1500); sound.cash(); toast('+1 500'); };
 }
