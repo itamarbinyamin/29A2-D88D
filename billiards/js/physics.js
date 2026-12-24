@@ -393,6 +393,24 @@ export function trace(table, dx, dy, from = table.balls[0], skip = 0) {
   return best;
 }
 
+// Where the cue points when a turn begins: past all balls, at a bare cushion, so that finding the shot is left to the
+// player. Of the free directions, the one that looks most towards the balls. If the cue ball is shut in, at the farthest ball.
+export function emptyAim(table) {
+  const c = table.balls[0], rest = table.balls.filter(b => b.on && b !== c); let mx = 0, my = 0, best = null, far = null;
+  for (const b of rest) { mx += (b.x - c.x) / rest.length; my += (b.y - c.y) / rest.length; }
+  const m = Math.hypot(mx, my) || 1;
+  for (const room of [1.5 * R, 0.5 * R, 0]) {               // how far the line stays from grazing a ball
+    for (let k = 0; k < 180; k++) {
+      const a = k * Math.PI / 90, dx = Math.cos(a), dy = Math.sin(a), h = trace(table, dx, dy);
+      if (h.ball) { if (!far || h.t > far.t) far = { t: h.t, dx, dy }; continue; }
+      if (h.pocket || rest.some(b => { const x = b.x - c.x, y = b.y - c.y; return x * dx + y * dy > 0 && Math.abs(x * dy - y * dx) < 2 * R + room; })) continue;
+      const score = (dx * mx + dy * my) / m - (h.t < 0.3 ? 1 : 0); if (!best || score > best.score) best = { score, dx, dy };
+    }
+    if (best) return best;
+  }
+  return far || { dx: 1, dy: 0 };
+}
+
 const lab = new Table();              // an empty table for trying things out
 const alone = (b, more) => { for (const o of lab.balls) o.on = false; lab.events.length = 0; return Object.assign(lab.balls[b.id], still, { on: true, x: b.x, y: b.y }, more); };
 

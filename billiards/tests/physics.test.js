@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Table, rack, rng, R, HL, HW, POCKETS, MOUTHS, trace, aimAt, plan, aimLines, powerToSpeed, canPlace, nearestPlace, respot } from '../js/physics.js';
+import { Table, rack, rng, R, HL, HW, POCKETS, MOUTHS, trace, aimAt, plan, aimLines, emptyAim, powerToSpeed, canPlace, nearestPlace, respot } from '../js/physics.js';
 import { newGame, judge, legalTargets } from '../js/rules.js';
 import { think } from '../js/ai.js';
 
@@ -167,4 +167,15 @@ test('two short lines show where each ball leaves', () => {
   const t = only([0, -0.3, 0], [1, 0.1, 0]); assert.equal(aimLines(t.balls[0], 1, 0, trace(t, 1, 0)).cue, null, 'a full hit: the cue ball has no side to go to');
   const u = only([0, 0.5, 0], [1, HL - 0.05, 0]); assert.ok(aimLines(u.balls[0], 1, 0, trace(u, 1, 0)).object[2] <= HL);
   const e = only([0, 0, 0]), l = aimLines(e.balls[0], 0, 1, trace(e, 0, 1)); assert.equal(l.object, null); assert.equal(l.cue, null);
+});
+
+test('a turn begins with the cue pointing at no ball', () => {
+  let n = 0, shut = 0;
+  for (let s = 1; s < 400; s++) {
+    const t = new Table(), r = rng(s); rack(t, s); t.strike(1, (r() - 0.5) * 0.02, 3 + r() * 5); t.run(); if (!t.balls[0].on) continue;
+    for (const b of t.balls) if (b.id && r() < (s % 10) / 10) b.on = false;
+    const { dx, dy } = emptyAim(t), h = trace(t, dx, dy); n++; assert.ok(Math.abs(Math.hypot(dx, dy) - 1) < 1e-9); if (h.ball || h.pocket) shut++;
+  }
+  assert.ok(n > 300 && shut <= n * 0.01, `${shut} of ${n} point at a ball or a pocket`);
+  const e = emptyAim(only([0, 0, 0])); assert.ok(Math.abs(Math.hypot(e.dx, e.dy) - 1) < 1e-9);
 });

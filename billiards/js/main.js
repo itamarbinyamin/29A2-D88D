@@ -1,7 +1,7 @@
 // The game itself: menus, turns, touch, and what is sent to friends.
-import { Table, rack, respot, trace, plan, aimLines, nearestPlace, powerToSpeed, R, HL, HW, HEAD } from './physics.js';
+import { Table, rack, respot, trace, plan, aimLines, emptyAim, nearestPlace, powerToSpeed, R, HL, HW, HEAD } from './physics.js';
 import { newGame, judge, legalTargets, remaining, groupOf } from './rules.js';
-import { think, findPots } from './ai.js';
+import { think } from './ai.js';
 import { View, ballColor } from './scene.js';
 import { PeerNet, RoomNet, myId, cleanCode } from './net.js';
 import * as snd from './audio.js';
@@ -54,11 +54,7 @@ function beginTurn(first = false) {
   Object.assign(S.aim, { side: 0, vert: 0, power: 0 }); setPower(0);
   const c = table.balls[0];
   if (g.hand) { const [x, y] = nearestPlace(table, c.on && !first ? c.x : HEAD, c.on && !first ? c.y : 0, g.hand === 'kitchen'); Object.assign(c, { on: true, x, y, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, moving: false }); view.setBalls(table.balls); }
-  const pot = g.broke && findPots(table.balls, legalTargets(g, table.balls), c.x, c.y)[0];
-  let to = pot ? [pot.dx, pot.dy] : null;
-  if (!to) { let best = 9; for (const id of legalTargets(g, table.balls)) { const b = table.balls[id], d = Math.hypot(b.x - c.x, b.y - c.y); if (d < best) { best = d; to = [(b.x - c.x) / d, (b.y - c.y) / d]; } } }
-  if (!g.broke) to = [1, 0];
-  [S.aim.dx, S.aim.dy] = to || [1, 0];
+  const to = g.broke ? emptyAim(table) : { dx: 1, dy: 0 }; S.aim.dx = to.dx; S.aim.dy = to.dy;             // only the break starts lined up
   view.mode = S.cam; hud();
   const seat = S.seats[g.turn];
   if (seat.kind === 'ai') S.thinking = { gen: think(table, g, S.level), t0: performance.now() };
