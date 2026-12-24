@@ -9,12 +9,24 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
 <script>
-// raw.githack.com renews each file at its own time, so after an update it hands out a mix of versions for some minutes.
-// There, every file comes from this one commit (set by tools/release.sh). Anywhere else, from beside this page.
-if (location.hostname === 'raw.githack.com') {
-  document.querySelector('[rel=manifest]').href = new URL('manifest.webmanifest', location.href).href;
-  document.head.appendChild(document.createElement('base')).href = 'https://raw.githack.com/itamarbinyamin/29A2-D88D/df7b9d76efdcac74563abd0c529b61730004b28d/billiards/';
-}
+// raw.githack.com hands out the copy it kept, however old, and renews it only for the next visitor, file by file.
+// So there every file comes from one commit, and the page asks GitHub for a newer release and moves to it while
+// it loads. tools/release.sh writes the numbers.
+(() => {
+  const RELEASE = [1, 'df7b9d76efdcac74563abd0c529b61730004b28d'], REPO = '/itamarbinyamin/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
+  window.playLink = page(RELEASE[1]); if (location.hostname !== 'raw.githack.com') return;
+  const here = (location.pathname.match(/\/([0-9a-f]{40})\//) || [])[1];      // opened by the address of one version: its files are beside it
+  if (here) window.playLink = page(here);
+  else {
+    document.querySelector('[rel=manifest]').href = new URL('manifest.webmanifest', location.href).href;
+    document.head.appendChild(document.createElement('base')).href = window.playLink.replace('index.html', '');
+  }
+  window.newest = fetch('https://raw.githubusercontent.com' + REPO + 'claude/friendly-bohr-90ehd5/billiards/index.html', { cache: 'no-store' }).then(r => r.text()).then(t => {
+    const m = t.match(/RELEASE = \[(\d+), '([0-9a-f]{40})'\]/);
+    if (!m || +m[1] <= RELEASE[0] || m[2] === here || window.started) return;
+    location.replace(page(m[2]) + location.search + location.hash); return new Promise(() => {});
+  }).catch(() => {});
+})();
 </script>
 <link rel="stylesheet" href="css/style.css">
 </head>

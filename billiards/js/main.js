@@ -253,7 +253,7 @@ for (const b of document.querySelectorAll('#sAi [data-l]')) b.onclick = () => { 
 $('goLocal').onclick = () => { snd.unlock(); S.first = 0; startMatch('local', seatsFor('local'), newSeed(), 0); };
 $('goFriends').onclick = () => { snd.unlock(); $('name').value ||= store.get('pool-name') || ''; $('netMsg').textContent = ''; show('sFriends'); };
 // Inside Claude a room only reaches people invited to the page by name, so the open website comes first there.
-const WEB = 'https://raw.githack.com/itamarbinyamin/29A2-D88D/claude/friendly-bohr-90ehd5/billiards/index.html';
+const WEB = window.playLink;
 if (window.claude) { $('webLink').href = WEB; $('web').hidden = false; $('roomForm').hidden = true; $('inside').onclick = () => { $('web').hidden = true; $('roomForm').hidden = false; }; }
 $('overHome').onclick = toMenu;
 $('again').onclick = () => {
@@ -365,7 +365,7 @@ function sendAim(force) { const now = performance.now(); if (!net || (!force && 
 function say(from, k) { const i = room.seats.indexOf(from), text = SAYS[k]; if (!text) return; if (i < 0) { toast(`${roster.find(p => p.id === from)?.name || ''}: ${text}`); return; } const q = $('p' + i).querySelector('.say'); q.textContent = text; q.hidden = false; clearTimeout(q.t); q.t = setTimeout(() => q.hidden = true, 2600); }
 
 $('mk').onclick = () => host(); $('joinForm').onsubmit = e => { e.preventDefault(); join($('code').value); }; $('startBtn').onclick = nextMatch; $('leaveLobby').onclick = toMenu;
-const invite = () => ({ url: location.href.split('#')[0] + '#' + net.code, text: `בוא/י לשחק איתי ביליארד. הקוד: ${net.code}` });
+const invite = () => ({ url: (location.hostname === 'raw.githack.com' ? window.playLink : location.href.split('#')[0]) + '#' + net.code, text: `בוא/י לשחק איתי ביליארד. הקוד: ${net.code}` });
 const copy = async () => { const v = invite(); try { await navigator.clipboard.writeText(`${v.text}\n${v.url}`); toastLobby('ההזמנה הועתקה.'); } catch { toastLobby(v.url); } };
 const toastLobby = t => $('lobbyMsg').textContent = t;
 $('copyBtn').onclick = copy; $('shareBtn').onclick = async () => { const v = invite(); if (navigator.share) { try { await navigator.share({ title: 'ביליארד', ...v }); } catch { /* closed */ } } else copy(); };
@@ -396,6 +396,7 @@ function resume(d) {
 (async () => {
   try {
     await Promise.all([document.fonts.load('700 40px Rubik', '123'), view.load(p => $('barFill').style.width = p * 100 + '%')]);
+    await Promise.race([window.newest, new Promise(ok => setTimeout(ok, 2500))]); window.started = true;       // on the public link: a newer version replaces this page before anyone plays
     rack(table, 7); view.scrambleBalls(7); view.setBalls(table.balls); view.snap = true; document.body.classList.remove('loading'); show('sHome');
     const code = cleanCode(location.hash.slice(1)); const old = tab.get('pool-room');
     if (code.length === 5 && old?.code === code) { $('name').value = store.get('pool-name') || ''; show('sFriends'); host(old); }   // the phone reloaded the page while it was away

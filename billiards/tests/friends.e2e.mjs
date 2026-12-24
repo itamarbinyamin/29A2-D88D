@@ -26,6 +26,10 @@ const st = p => p.evaluate('({ phase: __pool.S.phase, n: __pool.S.n, turn: __poo
 const until = async (f, what, ms = 40000) => { const t = Date.now(); for (;;) { const r = await f(); if (r) return r; if (Date.now() - t > ms) throw new Error('timed out: ' + what); await new Promise(r => setTimeout(r, 60)); } };
 const settled = (ps, n) => until(async () => { const s = await Promise.all(ps.map(st)); return s.every(x => (x.phase === 'aim' || x.phase === 'over') && x.n === n) && s; }, 'shot ' + n);
 const best = p => p.evaluate(`(async () => { const { think } = await import('./js/ai.js'), P = __pool; const g = think(P.table, P.S.game, 'hard'); let r; do r = g.next(); while (!r.done); const s = r.value, c = P.table.balls[0]; if (P.S.game.hand) { c.x = s.x; c.y = s.y; } Object.assign(P.S.aim, { dx: s.dx, dy: s.dy, side: s.side, vert: s.vert }); P.fire(s.power); })()`);
+// The white ball, the cue and the aim lines must be there for everyone while a player aims.
+const shown = (ps, n) => until(async () => (await Promise.all(ps.map(p => p.evaluate(`(() => { const { S, table, view: v } = __pool, c = table.balls[0], o = v.balls[0].position; return S.phase !== 'aim' || c.on && v.balls[0].visible && Math.hypot(o.x - c.x, o.z + c.y) < .001 && v.cue.visible && v.guide.ring.visible && v.guide.lines[0].visible; })()`)))).every(Boolean), 'white ball and lines after shot ' + n, 5000);
+// Sends the white ball into a pocket on purpose, if there is a way.
+const scratch = p => p.evaluate(`(async () => { const { powerToSpeed } = await import('./js/physics.js'), P = __pool; for (let k = 0; k < 720; k++) { const a = k * Math.PI / 360, dx = Math.cos(a), dy = Math.sin(a), t = P.table.clone(); t.strike(dx, dy, powerToSpeed(.45)); t.run(12); if (t.balls[0].on || !t.balls[8].on) continue; const h = P.S.aim; Object.assign(h, { dx, dy, side: 0, vert: 0 }); P.fire(.45); return P.S.phase === 'run'; } return false; })()`);
 
 try {
   const friends = async p => { await p.click('#goFriends'); if (CLAUDE) await p.click('#inside'); };
@@ -55,9 +59,9 @@ try {
     await A.reload(); await A.waitForFunction('!document.body.classList.contains("loading")', null, { timeout: 90000 }); await A.evaluate('__pool.view.r.render = () => {}'); await until(async () => B.evaluate('!!__pool.net.conn?.open'), 'B returns', 30000); await until(async () => C.evaluate('!!__pool.net.conn?.open'), 'C returns', 30000);
     const [x, y, z] = await settled([A, B, C], 1); assert.deepEqual(x.b, y.b); assert.deepEqual(x.g, y.g); assert.deepEqual(x.b, z.b); assert.equal(x.kind, a.kind); console.log('ok - the owner reloads, everyone is back in the same game');
   }
-  let n = 1, s = await st(A);
-  while (s.winner === null && n < 60) { const all = [A, B], who = (await st(A)).kind === 'me' ? A : B; await best(who); n++; const [x, y, z] = await settled([A, B, C], n); assert.deepEqual(x.b, y.b); assert.deepEqual(x.g, y.g); assert.deepEqual(x.b, z.b); s = x; }
-  assert.notEqual(s.winner, null); console.log(`ok - whole game, ${n} shots, always identical on all three`);
+  let n = 1, s = await st(A), whites = 0;
+  while (s.winner === null && n < 60) { const all = [A, B], who = (await st(A)).kind === 'me' ? A : B; if (n > 3 || !await scratch(who)) await best(who); n++; const [x, y, z] = await settled([A, B, C], n); assert.deepEqual(x.b, y.b); assert.deepEqual(x.g, y.g); assert.deepEqual(x.b, z.b); s = x; await shown([A, B, C], n); if (x.g.hand) whites++; }
+  assert.notEqual(s.winner, null); console.log(`ok - whole game, ${n} shots, always identical on all three, the white ball and the lines always there (${whites} times after a foul)`);
   await A.waitForSelector('#sOver:not([hidden])'); await A.click('#again'); const next = await settled([A, B, C], 0); assert.equal(next[2].kind === 'me' || (await C.evaluate('__pool.S.seats.some(s => s.kind === "me")')), true); console.log('ok - winner stays, the third friend plays next');
   if (CLAUDE || process.argv.includes('--crash')) await A.close(); else await A.evaluate('document.getElementById("quit").click()'); await until(async () => B.evaluate('!document.getElementById("sFriends").hidden && __pool.S.phase === "menu"'), 'host left', 45000); console.log('ok - the room closes cleanly when its owner leaves');
   assert.deepEqual(errors, []);
