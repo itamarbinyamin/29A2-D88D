@@ -1,0 +1,1 @@
+{ "name": "ביליארד", "short_name": "ביליארד", "lang": "he", "dir": "rtl", "start_url": "./", "display": "standalone", "background_color": "#120a07", "theme_color": "#120a07", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }] }
