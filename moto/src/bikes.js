@@ -8,7 +8,7 @@ export const BIKES = {
     look: { c: '#eef0f2', c2: '#1b3a6e', p: 'factory', br: .45, r: '#24272b', rr: .5 } },
   motocross: { name: 'Dunar 450 X', type: 'MOTOCROSS', price: 3000, top: 148, pw: 0.17, file: 'b_motocross', kw: 42, m: 192, vg: [16, 22, 28, 34, 41], red: 11800, idle: 1800, h: .78, b: .70, cda: .62, mu: 1.1, lean: .94, turn: 1.2, wr: .34, dirt: 1, snd: 'one', wb: 0.735, pose: { seat: [230, 914], hand: [331, -248, 1164], foot: [205, 95, 418], up: 0.85 },
     look: { c: '#dba400', c2: '#14305f', p: 'factory', br: .3, r: '#17191c', rr: .5 } },
-  cafe: { name: 'Rokka 59', type: 'CAFE RACER', price: 5000, top: 160, pw: 0.19, file: 'b_cafe', kw: 62, m: 262, vg: [24, 33, 42, 50, 57], red: 9500, idle: 1050, h: .60, b: .70, cda: .56, mu: 1.14, lean: .94, turn: 1.06, wr: .32, snd: 'v2', wb: 0.705, pose: { seat: [470, 804], hand: [356, -309, 1072], foot: [245, 165, 335], up: 0.38 },
+  cafe: { name: 'Rokka 59', type: 'CAFE RACER', price: 5000, top: 160, pw: 0.19, file: 'b_cafe', kw: 62, m: 262, vg: [24, 33, 42, 50, 57], red: 9500, idle: 1050, h: .60, b: .70, cda: .56, mu: 1.14, lean: .94, turn: 1.06, wr: .32, snd: 'v2', wb: 0.700, pose: { seat: [470, 804], hand: [356, -309, 1072], foot: [245, 165, 335], up: 0.38 },
     look: { c: '#123c2a', c2: '#f4f5f6', p: 'factory', br: .55, r: '#15171a', rr: .5 } },
   supermoto: { name: 'Slyda SM 450', type: 'SUPERMOTO', price: 8000, top: 172, pw: 0.22, file: 'b_supermoto', kw: 44, m: 200, vg: [19, 26, 33, 40, 47], red: 11500, idle: 1700, h: .74, b: .70, cda: .60, mu: 1.18, lean: 1, turn: 1.2, wr: .31, snd: 'one', wb: 0.735, pose: { seat: [230, 914], hand: [331, -248, 1164], foot: [205, 95, 418], up: 0.85 },
     look: { c: '#cf4a0c', c2: '#101318', p: 'factory', br: .35, r: '#1b1d20', rr: .5 } },
