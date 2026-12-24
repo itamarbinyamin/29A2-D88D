@@ -19,6 +19,15 @@
   const read = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => t.match(/RELEASE = \[(\d+), '([0-9a-f]{40})'\]/) || [0, 0, '']);
   const go = f => { if (!window.started) { f(); return new Promise(() => {}); } };          // never in the middle of a game
   window.playLink = HOME;
+  // A file that is missing for a moment, or never answers, would leave the page loading for ever. So ask again for what
+  // was asked, past the browser's cache, and open the page anew. A few times, and never once the game is up.
+  let tries = 0, busy = false; try { tries = +sessionStorage.getItem('pool-tries') || 0; } catch { /* private mode */ }
+  const again = () => {
+    if (window.__pool || busy || tries >= 8) return; busy = true; try { sessionStorage.setItem('pool-tries', tries + 1); } catch { return; }
+    const files = performance.getEntriesByType('resource').map(r => r.name).filter(n => n.startsWith(location.origin) && /\.(js|css)$/.test(n)), wait = ms => new Promise(ok => setTimeout(ok, ms));
+    wait(1000 + 1000 * tries).then(() => Promise.race([Promise.all(files.map(f => fetch(f, { cache: 'reload' }).catch(() => {}))), wait(15000)])).then(() => { if (!window.__pool) location.reload(); });
+  };
+  addEventListener('error', e => { if (e.target?.type === 'module' || e.target?.rel === 'stylesheet') again(); }, true); setTimeout(again, 30000);
   if (SITE[0]) {
     const root = new URL('./', location.href).href; window.playLink = root; window.assetsAt = root + SITE[1];
     window.newest = read(root + 'index.html').then(([, n]) => { if (+n > RELEASE[0] && sessionStorage.getItem('pool-moved') !== n) { sessionStorage.setItem('pool-moved', n); return go(() => location.reload()); } }).catch(() => {});

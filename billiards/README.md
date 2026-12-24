@@ -100,7 +100,7 @@ git commit ...                            # השינוי עצמו
 tools/release.sh                          # index.html מצביע על הקומיט הזה
 git commit index.html && git push
 git worktree add ../site gh-pages         # פעם אחת
-tools/site.sh ../site                     # בונה שם את הגרסה, ואז git commit ו-git push מהתיקייה ההיא
+tools/publish.sh ../site                  # בונה שם את הגרסה, מעלה את הקבצים, מחכה שיגיעו, ורק אז מחליף את הדף
 ```
 
 ## רישיונות

@@ -493,7 +493,7 @@ function resume(d) {
 (async () => {
   try {
     await Promise.all([document.fonts.load('700 40px Rubik', '123'), view.load(p => $('barFill').style.width = p * 100 + '%')]);
-    await Promise.race([window.newest, new Promise(ok => setTimeout(ok, 2500))]); window.started = true;       // on the public link: a newer version replaces this page before anyone plays
+    await Promise.race([window.newest, new Promise(ok => setTimeout(ok, 2500))]); window.started = true; try { sessionStorage.removeItem('pool-tries'); } catch { /* private mode */ }       // on the public link: a newer version replaces this page before anyone plays
     S.stage = null; look(); settings(); rack(table, 7); view.scrambleBalls(7); view.setBalls(table.balls); view.snap = true; document.body.classList.remove('loading'); show('sHome');
     const code = cleanCode(location.hash.slice(1)); const old = tab.get('pool-room');
     if (code.length === 5 && old?.code === code) { $('name').value = store.get('pool-name') || ''; show('sFriends'); host(old); }   // the phone reloaded the page while it was away
