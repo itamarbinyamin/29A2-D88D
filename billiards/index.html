@@ -11,7 +11,7 @@
 <script>
 // Every file must come from the same version: a mix of old and new ones breaks the game. So on the web all files are
 // loaded from one place that never changes, and while it loads the page looks for a newer version and moves to it.
-//   github.io         tools/site.sh gives each version a folder of its own, and writes SITE.
+//   github.io         tools/site.sh gives each version a folder of its own, and writes SITE and the addresses below.
 //   raw.githack.com   the older address; one commit is one version. It sends people on to the site.
 (() => {
   const RELEASE = [6, '5a285f95d476ad8a1084cf3e8baed0b381bcdc91'], SITE = ['', ''], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
@@ -20,7 +20,7 @@
   const go = f => { if (!window.started) { f(); return new Promise(() => {}); } };          // never in the middle of a game
   window.playLink = HOME;
   if (SITE[0]) {
-    const root = new URL('./', location.href).href; window.playLink = root; window.assetsAt = root + SITE[1]; from(root + SITE[0], root + 'manifest.webmanifest');
+    const root = new URL('./', location.href).href; window.playLink = root; window.assetsAt = root + SITE[1];
     window.newest = read(root + 'index.html').then(([, n]) => { if (+n > RELEASE[0] && sessionStorage.getItem('pool-moved') !== n) { sessionStorage.setItem('pool-moved', n); return go(() => location.reload()); } }).catch(() => {});
   } else if (location.hostname === 'raw.githack.com') {
     const here = (location.pathname.match(/\/([0-9a-f]{40})\//) || [])[1]; window.playLink = page(here || RELEASE[1]);
