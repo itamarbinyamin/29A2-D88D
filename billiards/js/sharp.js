@@ -7,6 +7,11 @@ export class Sharp {
     this.dpr = this.top; this.ms = []; this.sum = 0; this.trial = null; this.cap = 0; this.upAt = 0; this.wait = 10;
   }
 
+  // What the player asked for in the settings: 'high' never saves pixels, 'low' always does.
+  prefer(q, screen) {
+    this.top = Math.min(screen, q === 'low' ? 1.25 : 2); this.low = q === 'high' ? this.top : Math.min(screen, q === 'low' ? 1 : 1.25); this.full = Math.min(screen, q === 'low' ? 1.5 : 3); this.dpr = this.top; this.trial = null; this.cap = 0; this.ms = []; this.sum = 0;
+  }
+
   // For a picture that stands still.
   get still() { return this.dpr < this.top ? this.top : this.full; }
 

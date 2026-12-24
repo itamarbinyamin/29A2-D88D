@@ -3,7 +3,7 @@ import { Table, R, MOUTHS, HL, HW, powerToSpeed, nearestPlace, trace, aimAt } fr
 import { legalTargets, judge, groupOf } from './rules.js';
 
 const LEVELS = {
-  easy:   { err: 0.021, perr: 0.16, plans: 3, miss: 0.25 },
+  easy:   { err: 0.021, perr: 0.16, plans: 3, miss: 0.25, quick: true },
   medium: { err: 0.0075, perr: 0.08, plans: 6, miss: 0.08 },
   hard:   { err: 0.0016, perr: 0.03, plans: 12, miss: 0 },
 };
@@ -42,9 +42,10 @@ export function findPots(balls, targets, cx, cy) {
 
 const gauss = rnd => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
 
+// level: one of the names above, or a rival from career.js.
 // Generator: yields between simulations so that the page keeps drawing. Returns {x, y, dx, dy, power, side, vert}.
 export function* think(table, game, level = 'medium', rnd = Math.random) {
-  const L = LEVELS[level], me = game.turn, balls = table.balls, before = balls.filter(b => b.on).map(b => b.id);
+  const L = typeof level === 'object' ? { ...level, quick: level.plans < 4 } : LEVELS[level], me = game.turn, balls = table.balls, before = balls.filter(b => b.on).map(b => b.id);
   let cx = balls[0].x, cy = balls[0].y;
 
   if (!game.broke) {
@@ -95,11 +96,11 @@ export function* think(table, game, level = 'medium', rnd = Math.random) {
       const d = aimAt({ x: cx, y: cy }, balls[p.id], p.ox, p.oy, powerToSpeed(power), 0, vert) || p;
       for (const da of [0, 0.003, -0.003]) consider({ dx: d.dx - d.dy * da, dy: d.dy + d.dx * da, power, side: 0, vert });
       yield;
-      if (level === 'easy') break;
+      if (L.quick) break;
     }
   }
   if (!best || best.v < 0) {                                // no pot: look for any legal hit, cushions included
-    const n = level === 'easy' ? 40 : 110;
+    const n = L.quick ? 40 : 110;
     for (let k = 0; k < n; k++) {
       const a = (k + rnd()) / n * 2 * Math.PI;
       const shot = { dx: Math.cos(a), dy: Math.sin(a), power: 0.28 + rnd() * 0.3, side: 0, vert: 0 };

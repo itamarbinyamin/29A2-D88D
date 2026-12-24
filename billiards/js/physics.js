@@ -295,7 +295,7 @@ export class Table {                  // z is the height of a ball above its pla
     }
     if (bed) { b.vz = 0.12 * press - 0.04; if (b.vz < 0) b.vz = 0; }        // the slate pushes back: fast balls hop off the rail
     if (b.vz > HOP) b.vz = HOP;
-    this.events.push({ t: this.time, k: 'rail', a: b.id, v: vn });
+    this.events.push({ t: this.time, k: 'rail', a: b.id, v: vn, nose: !face });
   }
 }
 
@@ -443,12 +443,12 @@ export function plan(table, { dx, dy, side = 0, vert = 0 }, power) {
 // which the ball that is hit leaves; cue, a short one for the cue ball, at a right angle to it. The fuller the hit,
 // the longer the first and the shorter the second, as the speed is shared.
 const HINT = 0.17;
-export function aimLines(c, dx, dy, hit) {
+export function aimLines(c, dx, dy, hit, reach = 1) {      // reach: a better cue shows a little more
   const aim = [c.x, c.y, hit.gx, hit.gy]; if (!hit.ball) return { aim, object: null, cue: null };
   const full = Math.max(0, dx * hit.nx + dy * hit.ny), tx = dx - hit.nx * full, ty = dy - hit.ny * full, thin = Math.sqrt(tx * tx + ty * ty);
   const inside = (p, d, lim) => d > 0 ? (lim - p) / d : d < 0 ? (-lim - p) / d : 9;           // a line stops at the cushion
   const line = (x, y, ux, uy, len) => { const l = Math.max(0, Math.min(len, inside(x, ux, HL), inside(y, uy, HW))); return l > 0.012 ? [x, y, x + ux * l, y + uy * l] : null; };
-  return { aim, object: line(hit.ball.x, hit.ball.y, hit.nx, hit.ny, Math.max(0.06, HINT * full)), cue: thin > 0.05 ? line(hit.gx, hit.gy, tx / thin, ty / thin, 0.03 + HINT * thin) : null };
+  return { aim, object: line(hit.ball.x, hit.ball.y, hit.nx, hit.ny, Math.max(0.06, HINT * reach * full)), cue: thin > 0.05 ? line(hit.gx, hit.gy, tx / thin, ty / thin, 0.03 + HINT * reach * thin) : null };
 }
 
 export function powerToSpeed(p) { return 0.25 + (MAX_SPEED - 0.25) * p ** 1.7; }

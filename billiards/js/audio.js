@@ -1,10 +1,11 @@
 // All sounds are synthesised, so there is nothing to download.
 let ctx, out, noise; const last = {};
-export const sound = { on: true };
+export const sound = { on: true, level: 1 };
+export function volume(v) { sound.level = v; sound.on = v > 0.01; if (out) out.gain.value = .9 * v; }
 export function unlock() {
   if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
   const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-  ctx = new C(); const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.connect(ctx.destination); out = ctx.createGain(); out.gain.value = .9; out.connect(comp);
+  ctx = new C(); const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.connect(ctx.destination); out = ctx.createGain(); out.gain.value = .9 * sound.level; out.connect(comp);
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   // a small room
   const len = ctx.sampleRate * .55 | 0, ir = ctx.createBuffer(2, len, ctx.sampleRate); for (let c = 0; c < 2; c++) { const b = ir.getChannelData(c); for (let i = 0; i < len; i++) b[i] = (Math.random() * 2 - 1) * Math.exp(-i / len * 6.5); }
@@ -27,3 +28,6 @@ export function strike(v) { if (!ready('cue', .05)) return; const a = Math.min(1
 export function pocket(v, pan = 0) { if (!ready('pot', .03)) return; const a = Math.min(1, .4 + v / 4); hiss(700, .7, .3 * a, .07, pan); tone(95, .5 * a, .16, pan, 'sine', .6); setTimeout(() => { if (ctx) { tone(150, .36 * a, .12, pan, 'sine', .7); hiss(300, .8, .3 * a, .09, pan); } }, 110); setTimeout(() => { if (ctx) tone(130, .16 * a, .09, pan, 'sine', .8); }, 250); }
 export function ding(good) { if (!ready('ding', .2)) return; (good ? [523, 659, 784] : [330, 262]).forEach((f, i) => setTimeout(() => ctx && tone(f, .12, .5, 0, 'triangle'), i * 110)); }
 export function tick() { if (ready('tick', .2)) tone(980, .08, .05); }
+export function tap() { if (ready('tap', .04)) { hiss(2600, 1.2, .10, .012); tone(620, .05, .03, 0, 'triangle'); } }
+export function coin() { if (!ready('coin', .12)) return; [1318, 1760, 2093].forEach((f, i) => setTimeout(() => ctx && (tone(f, .10, .22, 0, 'sine'), tone(f * 2.76, .035, .09)), i * 60)); }
+export function fanfare() { if (!ready('fan', .5)) return; [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => ctx && (tone(f, .11, i === 3 ? .7 : .22, 0, 'triangle'), tone(f / 2, .06, .3)), i * 95)); }

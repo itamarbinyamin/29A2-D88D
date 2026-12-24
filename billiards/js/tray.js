@@ -15,8 +15,8 @@ function digit(id) {
 }
 
 // One ball, n pixels wide, turned by `roll` about the level axis and by `lean` about the line of sight.
-function paint(g, n, id, roll, lean) {
-  const im = g.createImageData(n, n), o = im.data, c = rgb(ballColor(id)), ink = digit(id), r = n / 2, soft = 1.3 / r, cr = Math.cos(roll), sr = Math.sin(roll), cl = Math.cos(lean), sl = Math.sin(lean);
+function paint(g, n, id, roll, lean, color = ballColor(id)) {
+  const im = g.createImageData(n, n), o = im.data, c = rgb(color), ink = digit(id), r = n / 2, soft = 1.3 / r, cr = Math.cos(roll), sr = Math.sin(roll), cl = Math.cos(lean), sl = Math.sin(lean);
   for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k += 4) {
     const x = (i + 0.5 - r) / r, y = (r - j - 0.5) / r, q = x * x + y * y, edge = Math.min(1, (1 - Math.sqrt(q)) * r + 0.5); if (edge <= 0) continue;
     const z = Math.sqrt(Math.max(0, 1 - q)), y1 = y * cr - z * sr, bz = y * sr + z * cr, bx = x * cl - y1 * sl, by = x * sl + y1 * cl;     // where this pixel is on the ball
@@ -29,6 +29,9 @@ function paint(g, n, id, roll, lean) {
   }
   g.putImageData(im, 0, 0);
 }
+
+// One ball as a picture: for signs and shop cards. cv: a canvas, n: its width in dots.
+export function drawBall(cv, n, id, color, roll = 0.12, lean = 0.1) { cv.width = cv.height = n; paint(cv.getContext('2d'), n, id, roll, lean, color); }
 
 export class Tray {
   constructor(box, onHit = () => {}) {
@@ -60,6 +63,8 @@ export class Tray {
     }
     if (this.dirty) this.draw();
   }
+
+  repaint() { for (const b of this.balls) b.seen = null; this.dirty = true; }
 
   draw() {
     const w = this.cv.clientWidth; if (!w) return; this.dirty = false;

@@ -3,6 +3,14 @@ import { Table, rack, respot, trace, plan, aimLines, emptyAim, nearestPlace, pow
 import { newGame, judge, passTurn, legalTargets, remaining, groupOf } from './rules.js';
 import { isCpu, seatAt, side, pairs, ways, lineup } from './teams.js';
 import { Tray } from './tray.js';
+import { Save } from './save.js';
+import { Ads } from './ads.js';
+import { UI, face } from './ui.js';
+import { Solo } from './solo.js';
+import { STAGES, starsOf } from './career.js';
+import { banked } from './drills.js';
+import { CUES, FACES, find } from './goods.js';
+import * as P from './progress.js';
 import { think } from './ai.js';
 import { View, ballColor } from './scene.js';
 import { PeerNet, RoomNet, myId, cleanCode } from './net.js';
@@ -15,14 +23,27 @@ const GROUP = { solid: 'מלאים', stripe: 'פסים' };
 const SAYS = ['יפה!', 'איזה מזל', 'אופס', 'תורך', 'לאט לאט', 'עוד משחק?', '👏', '😂', '😱'];
 
 const view = new View($('view'), window.assetsAt), table = new Table(), tray = new Tray($('tray'), v => snd.click(0.25 + v * 0.05, -0.6));
-const S = { mode: 'menu', seats: [], game: null, phase: 'menu', n: 0, aim: { dx: 1, dy: 0, side: 0, vert: 0, power: 0 }, inbox: [], cam: 'aim', level: 'medium', patience: 45000 };          // patience: how long a place is kept for a player whose line is down
-let net = null, me = myId(), roster = [], room = { live: false, seats: [], duo: false, how: 0 };
+const S = { mode: 'menu', stage: null, seats: [], game: null, phase: 'menu', n: 0, aim: { dx: 1, dy: 0, side: 0, vert: 0, power: 0 }, inbox: [], cam: 'aim', level: 'medium', patience: 45000 };          // patience: how long a place is kept for a player whose line is down
+let net = null, me = myId(), roster = [], room = { live: false, seats: [], duo: false, how: 0 }, quiet = false;
+
+// ---- what belongs to the player ------------------------------------------------------
+
+const save = new Save(), buzz = ms => { if (save.me.set.buzz) navigator.vibrate?.(ms); };
+// While an advertisement covers the page nothing moves and nothing sounds.
+const ads = new Ads({ pause: () => { quiet = true; snd.volume(0); }, resume: () => { quiet = false; prev = performance.now(); snd.volume(save.me.set.volume); }, sound: () => save.me.set.volume > 0.01 });
+const ui = new UI({ save, view, ads, snd, on: { show, look, settings, name: v => { if (v !== undefined) store.set('pool-name', v); return store.get('pool-name'); }, career: playStage, practice: () => solo.practice(), drill: i => solo.drill(i), tutorial: () => solo.lesson(), extraShot: () => solo.extraShot(), drillAd: w => solo.adReady(w) } });
+const solo = new Solo({ S, table, view, snd, save, ads, ui, show, toast, hint, start: soloTable, begin: () => beginTurn(), close: id => { toMenu(); show(id); } });
+// The table as the player set it up in the shop; a rival of the journey plays at a table of their own.
+function look() { const u = save.me.use, r = S.mode === 'ai' && S.stage !== null ? STAGES[S.stage] : null; view.equip({ cloth: r?.cloth || u.cloth, table: r?.table || u.table, balls: u.balls, cue: save.using('cue').id }); tray.repaint(); }
+function settings() { const o = save.me.set; snd.volume(o.volume); ads.sounds(o.volume > 0.01); document.body.classList.toggle('lefty', o.lefty); view.sharp.prefer(o.quality, window.devicePixelRatio || 1); S.drawn = null; view.dirty = true; }
+// What a better cue adds, against the computer and in practice only: power, length of the short lines, spin.
+const edge = () => S.mode === 'ai' || S.mode === 'solo' ? save.using('cue').stats : [0, 0, 0];
 
 // ---- screens ---------------------------------------------------------------------
 
 function show(id) {
   for (const s of document.querySelectorAll('#menu>section')) s.hidden = s.id !== id;
-  if (id === 'sPause') $('sndBtn').textContent = snd.sound.on ? 'צלילים: פועל' : 'צלילים: כבוי';
+  if (id === 'sPause') $('sndBtn').textContent = snd.sound.on ? 'צלילים: פועל' : 'צלילים: כבוי'; ui.enter(id);
 }
 let toastTimer; function toast(text, bad = false, ms = 2300) { const t = $('toast'); t.textContent = text; t.className = bad ? 'on bad' : 'on'; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', ms); }
 const linked = () => S.mode !== 'net' || !!net?.ready;                                       // no shots while the line is down
@@ -33,9 +54,10 @@ const myName = () => ($('name').value.trim() || store.get('pool-name') || 'שח�
 
 function hud() {
   const inGame = S.mode !== 'menu'; $('hud').hidden = !inGame; if (!inGame) return;
-  $('hud').classList.toggle('idle', !isMine()); $('bSay').hidden = S.mode !== 'net';
-  [0, 1].forEach(i => {
-    const p = $('p' + i), g = S.game; p.querySelector('.name').replaceChildren(...side(S.seats, i).map((s, k) => { const n = document.createElement('span'); n.textContent = s.name; if (k === (g.who?.[i] || 0)) n.className = 'next'; return n; })); p.classList.toggle('duo', duo()); p.classList.toggle('on', g.turn === i && S.phase !== 'over');
+  $('hud').classList.toggle('idle', !isMine()); $('bSay').hidden = S.mode !== 'net'; $('solo').hidden = !(solo.on && solo.kind === 'practice');
+  if (solo.on) solo.plates().forEach(([a, b], i) => { const p = $('p' + i); p.className = 'plate'; p.querySelector('.who').replaceChildren(); p.querySelector('.name').textContent = a; p.querySelector('.rest').textContent = b; p.style.visibility = a ? '' : 'hidden'; });
+  else   [0, 1].forEach(i => {
+    const p = $('p' + i), g = S.game, sign = side(S.seats, i)[g.who?.[i] || 0]?.face || 'b1'; p.style.visibility = ''; if (p.dataset.face !== sign) { p.dataset.face = sign; p.querySelector('.who').replaceChildren(face(sign, 30)); } else if (!p.querySelector('.who').firstChild) p.querySelector('.who').append(face(sign, 30)); p.querySelector('.name').replaceChildren(...side(S.seats, i).map((s, k) => { const n = document.createElement('span'); n.textContent = s.name; if (k === (g.who?.[i] || 0)) n.className = 'next'; return n; })); p.classList.toggle('duo', duo()); p.classList.toggle('on', g.turn === i && S.phase !== 'over');
     const rest = p.querySelector('.rest'), grp = g.groups[i]; rest.replaceChildren();
     if (!grp) { rest.textContent = g.broke ? 'שולחן פתוח' : g.turn === i ? 'פתיחה' : ''; return; }
     const ids = table.balls.filter(b => b.on && groupOf(b.id) === grp).map(b => b.id);
@@ -48,9 +70,9 @@ function hint(text) { $('hint').textContent = text || ''; $('hint').hidden = !te
 
 // ---- a match ------------------------------------------------------------------------
 
-function startMatch(mode, seats, seed, breaker = 0) {
-  Object.assign(S, { mode, seats, game: newGame(breaker, seats.length / 2), n: 0, phase: 'aim', inbox: [], seed, thinking: null, pull: 0, late: null });
-  rack(table, seed); view.scrambleBalls(seed % 1000); view.setBalls(table.balls); show(null); view.snap = false; beginTurn(true); wake();
+function startMatch(mode, seats, seed, breaker = 0, stage = null) {
+  Object.assign(S, { mode, seats, stage, track: { pots: 0, shots: 0, fouls: 0, run: 0, t0: performance.now() }, game: newGame(breaker, seats.length / 2), n: 0, phase: 'aim', inbox: [], seed, thinking: null, pull: 0, late: null });
+  look(); rack(table, seed); view.scrambleBalls(seed % 1000); view.setBalls(table.balls); show(null); view.snap = false; beginTurn(true); wake();
 }
 
 function beginTurn(first = false) {
@@ -60,10 +82,10 @@ function beginTurn(first = false) {
   if (g.hand) { const [x, y] = nearestPlace(table, c.on && !first ? c.x : HEAD, c.on && !first ? c.y : 0, g.hand === 'kitchen'); Object.assign(c, { on: true, x, y, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, moving: false }); view.setBalls(table.balls); }
   const to = g.broke ? emptyAim(table) : { dx: 1, dy: 0 }; S.aim.dx = to.dx; S.aim.dy = to.dy;             // only the break starts lined up
   view.mode = S.cam; hud(); tidy();
-  const seat = shooter();
+  const seat = shooter(); if (!g.streak && S.track) S.track.run = 0; view.equip({ cue: seat.kind === 'me' ? save.using('cue').id : seat.cue || 'house' });
   if (seat.kind === 'ai') S.thinking = { gen: think(table, g, S.level), t0: performance.now() };
   if (seat.kind === 'me') {
-    if (S.mode !== 'ai' || !first) navigator.vibrate?.(20);
+    if (S.mode !== 'ai' || !first) buzz(20);
     if (S.mode === 'net') { snd.tick(); sendAim(true); }
     const seen = +(store.get('pool-hints') || 0);
     hint(g.hand ? 'אפשר לגרור את הכדור הלבן למקום אחר' : seen < 2 ? 'גוררים על המסך כדי לכוון' : '');
@@ -74,27 +96,36 @@ function beginTurn(first = false) {
 }
 
 // The tube at the side holds every ball that is off the table.
-function tidy() { tray.set(table.balls.filter(b => b.id && !b.on).map(b => b.id)); }
+function tidy() { tray.set(table.balls.filter(b => b.id && !b.on && (!solo.on || solo.holds(b.id))).map(b => b.id)); }
 
 function shoot(p) {
   Object.assign(table.balls[0], { on: true, x: p.x, y: p.y }); table.load(table.save()); hint('');      // no trace of the shot before, so that every phone plays this one from the same state
   S.before = table.balls.filter(b => b.on).map(b => b.id); S.phase = 'run'; S.cursor = 0; S.shotAt = performance.now();
   Object.assign(S.aim, { dx: p.dx, dy: p.dy, side: p.side, vert: p.vert }); view.setGuide(null); view.handRing.visible = false;
-  S.follow = { x: p.x, y: p.y, t: 0, power: p.power };
-  table.strike(p.dx, p.dy, powerToSpeed(p.power), p.side, p.vert); snd.strike(powerToSpeed(p.power)); if (shooter().kind === 'me') navigator.vibrate?.(12);
+  S.follow = { x: p.x, y: p.y, t: 0, power: Math.min(1, p.power) }; if (p.power > 0.45) view.burst('chalk', p.x - p.dx * R, p.y - p.dy * R, R);
+  if (solo.on) solo.before = S.before ? table.save() : null;
+  table.strike(p.dx, p.dy, powerToSpeed(p.power), p.side, p.vert); snd.strike(powerToSpeed(p.power)); if (shooter().kind === 'me') buzz(12);
   hud();
 }
 
 function fire(power) {
-  if (!isMine() || power < 0.03) return;
-  const p = plan(table, S.aim, power); sendShot(p);
+  if (!isMine() || power < 0.03 || (solo.on && !solo.mayShoot)) return;
+  const p = plan(table, S.aim, power * (1 + 0.015 * edge()[0])); sendShot(p);
   store.set('pool-hints', +(store.get('pool-hints') || 0) + 1); shoot(p);
 }
 
 function sendShot(p) { if (S.mode === 'net') net.send({ t: 'shot', n: S.n, x: p.x, y: p.y, dx: p.dx, dy: p.dy, power: p.power, side: p.side, vert: p.vert, st: table.save(), g: S.game }); }
 
+// My own shot, for the statistics and the goals of the day.
+function count(j, before) {
+  const t = S.track ||= { pots: 0, shots: 0, fouls: 0, run: 0, t0: performance.now() }, mine = j.game.groups[before.turn], own = j.foul ? [] : j.potted.filter(id => id && (id === 8 ? j.game.winner === before.turn : !before.broke || groupOf(id) === mine)); t.shots++; if (j.foul) t.fouls++;
+  t.run = own.length ? t.run + own.length : 0; t.pots += own.length; save.change(me => P.shot(me, { pots: own.length, foul: !!j.foul, banks: own.filter(id => banked(table.events, id)).length, onBreak: !before.broke, run: t.run }));
+}
+
 function endShot() {
+  if (solo.on) return solo.after();
   const by = shooter(), j = judge(S.game, S.before, table.events, table.balls);
+  if (by.kind === 'me' && S.mode !== 'local') count(j, S.game);
   if (j.respot8) respot(table, 8);
   S.game = j.game; S.n++;
   if (S.mode === 'net') {
@@ -113,17 +144,22 @@ function endShot() {
 }
 
 function over() {
-  S.phase = 'over'; setTimeout(remember); const w = S.game.winner, mine = hasMe(w), two = duo(); hud(); tidy(); view.setGuide(null); view.setCue(null); view.mode = 'menu'; hint('');
+  S.phase = 'over'; ads.matchDone(); setTimeout(remember); const w = S.game.winner, mine = hasMe(w), two = duo(); hud(); tidy(); view.setGuide(null); view.setCue(null); view.mode = 'menu'; hint('');
   const iPlay = S.seats.some(s => s.kind === 'me'); snd.ding(mine || !iPlay || S.mode === 'local'); room.live = false;
   $('overT').textContent = mine ? two ? 'ניצחתם!' : 'ניצחון!' : S.mode === 'local' || !iPlay ? `${names(w)} בראש` : 'הפעם לא'; $('overT').classList.toggle('long', two && !mine && (S.mode === 'local' || !iPlay));
-  const left = S.game.groups[1 - w] ? remaining(table.balls, S.game.groups[1 - w]) : 7, whom = hasMe(1 - w) ? two ? 'לכם' : 'לך' : names(1 - w) === 'המחשב' ? 'למחשב' : 'ל־' + names(1 - w);
+  const left = S.game.groups[1 - w] ? remaining(table.balls, S.game.groups[1 - w]) : 7, whom = hasMe(1 - w) ? two ? 'לכם' : 'לך' : S.stage !== null || names(1 - w) === 'המחשב' ? 'ל' + names(1 - w).replace(/^ה/, '') : 'ל־' + names(1 - w);
   $('overP').textContent = S.forfeit ? 'היריב התנתק מהמשחק.' : left ? `${left === 1 ? 'נשאר' : 'נשארו'} ${whom} ${left === 1 ? 'כדור אחד' : left + ' כדורים'}.` : 'צמוד עד הכדור האחרון.'; S.forfeit = false;
-  $('again').disabled = false; $('again').textContent = S.mode === 'net' && roster.length > S.seats.length ? two ? 'המשחק הבא (המנצחים נשארים)' : 'המשחק הבא (המנצח נשאר)' : 'עוד משחק'; $('overRoom').hidden = S.mode !== 'net' || !net?.host; setTimeout(() => { if (S.phase === 'over') { $('hud').hidden = true; show('sOver'); } }, 1100);
+  let r = null, won = 0; if (iPlay && S.mode !== 'local') {
+    const t = S.track || { pots: 0, shots: 0, fouls: 0, t0: performance.now() }, m = { mode: S.mode === 'net' ? 'net' : S.stage !== null ? 'career' : 'ai', level: typeof S.level === 'string' ? S.level : 'medium', stage: S.stage, won: mine, duo: two, pots: t.pots, shots: t.shots, fouls: t.fouls, left: mine ? left : 0, minutes: (performance.now() - t.t0) / 6e4 };
+    m.stars = won = S.stage !== null ? starsOf(m) : 0; r = save.change(me => P.finish(me, m)); if (mine) view.burst('win', 0, 0);
+  }
+  const next = S.stage !== null && mine && S.stage + 1 < STAGES.length; $('overMap').hidden = S.stage === null; $('overStars').hidden = !won; if (won) { $('overStars').replaceChildren(...[0, 1, 2].map(i => { const e = document.createElement('i'); if (i < won) e.className = 'on'; return e; })); $('overStars').className = 'stars large'; }
+  $('again').disabled = false; $('again').textContent = S.stage !== null ? next ? 'לשלב הבא' : mine ? 'לשחק שוב' : 'לנסות שוב' : S.mode === 'net' && roster.length > S.seats.length ? two ? 'המשחק הבא (המנצחים נשארים)' : 'המשחק הבא (המנצח נשאר)' : 'עוד משחק'; $('overRoom').hidden = S.mode !== 'net' || !net?.host; setTimeout(() => { if (S.phase === 'over') { $('hud').hidden = true; ui.result(r); show('sOver'); } }, 1500);
 }
 
 function toMenu() {
   if (net) { net.close(); net = null; tab.set('pool-room', null); } roster = []; room = { live: false, seats: [], duo: false, how: 0 };
-  Object.assign(S, { mode: 'menu', phase: 'menu', game: null, thinking: null }); view.mode = 'menu'; view.setGuide(null); view.setCue(null); hud(); hint('');
+  Object.assign(S, { mode: 'menu', phase: 'menu', game: null, thinking: null, stage: null }); view.mode = 'menu'; view.setGuide(null); view.setCue(null); view.setZone(null); view.handRing.visible = false; look(); hud(); hint(''); $('coach').hidden = true;
   rack(table, 7); view.setBalls(table.balls); tidy(); show('sHome'); if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 }
 
@@ -132,12 +168,12 @@ function toMenu() {
 let prev = performance.now(), aimSent = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.25, (now - prev) / 1000); prev = now; const c = table.balls[0];
+  const dt = Math.min(0.25, (now - prev) / 1000); prev = now; const c = table.balls[0]; if (quiet) return;
   if (S.phase === 'run') {
     let left = dt; while (left > 1e-6) { const h = Math.min(left, 0.012); left -= h; if (!table.advance(h)) left = 0; view.setBalls(table.balls, h, table.moving ? table.acc : 0); }
     while (S.cursor < table.events.length) {
       const e = table.events[S.cursor++], pan = e.a !== undefined ? Math.max(-1, Math.min(1, table.balls[e.a].x * 0.6)) : 0;
-      if (e.k === 'ball') snd.click(e.v, pan); else if (e.k === 'rail') snd.rail(e.v, pan); else if (e.k === 'liner') snd.leather(e.v, pan); else { snd.pocket(e.v, pan); view.drop(e); view.setBalls(table.balls); if (e.a) tray.roll(e.a); }
+      if (e.k === 'ball') snd.click(e.v, pan); else if (e.k === 'rail') snd.rail(e.v, pan); else if (e.k === 'liner') snd.leather(e.v, pan); else { snd.pocket(e.v, pan); view.drop(e); view.setBalls(table.balls); if (e.a) { tray.roll(e.a); view.burst(save.me.use.fx, e.x, e.y, 0.012, e.a); } }
     }
     if (S.follow) {
       const f = S.follow; f.t += dt; const out = Math.min(1, f.t / 0.07) * (0.02 + 0.07 * f.power);
@@ -155,7 +191,7 @@ function turnAim(da) { const c = Math.cos(da), s = Math.sin(da), { dx, dy } = S.
 
 function aimFrame(dt, now) {
   const c = table.balls[0], a = S.aim, kind = shooter().kind;
-  if (kind === 'ai') aiFrame(dt, now);
+  if (kind === 'ai') aiFrame(dt, now); if (solo.on) solo.watch(a);
   if (S.phase !== 'aim') return;
   if (kind === 'net' && S.target) {
     const t = S.target, k = 1 - Math.exp(-dt * 12), da = wrap(Math.atan2(t.dy, t.dx) - Math.atan2(a.dy, a.dx)); turnAim(da * k);
@@ -164,7 +200,8 @@ function aimFrame(dt, now) {
   const key = [c.x, c.y, a.dx, a.dy, a.power, a.side, a.vert, S.game.hand, kind].join();
   if (key !== S.drawn || !view.cue.visible) {
     S.drawn = key; const hit = trace(table, a.dx, a.dy), legal = legalTargets(S.game, table.balls);
-    view.setGuide(aimLines(c, a.dx, a.dy, hit), hit.ball && S.game.broke && !legal.includes(hit.ball.id));
+    const l = aimLines(c, a.dx, a.dy, hit, 1 + 0.12 * edge()[1]); if (!save.me.set.lines) l.object = l.cue = null;
+    view.setGuide(l, hit.ball && S.game.broke && !solo.on && !legal.includes(hit.ball.id));
     view.setCue(c, a.dx, a.dy, 0.012 + a.power * 0.20, a.side, a.vert);
     view.handRing.visible = !!S.game.hand && kind !== 'ai'; view.handRing.position.set(c.x, 0.7916, -c.y);
     if (kind !== 'net' && S.mode === 'net') sendAim();
@@ -210,7 +247,7 @@ cv.addEventListener('pointermove', e => {
   if (grab.kind === 'pitch') { view.pitch = Math.max(0, Math.min(1, view.pitch + my * 0.0032)); view.dirty = true; }
   else if (isMine()) {
     if (S.cam === 'top') { const c = table.balls[0], p = view.project(c.x, c.y), a0 = Math.atan2(e.clientY - my - p.y, e.clientX - mx - p.x), a1 = Math.atan2(e.clientY - p.y, e.clientX - p.x); turnAim(-Math.max(-0.2, Math.min(0.2, wrap(a1 - a0)))); }
-    else turnAim(-mx * 0.0021 * Math.min(2.2, 0.45 + Math.abs(mx) * 0.16));
+    else turnAim(-mx * save.me.set.sens * 0.0021 * Math.min(2.2, 0.45 + Math.abs(mx) * 0.16));
     if ($('hint').textContent.startsWith('גוררים')) hint('מושכים את המקל למטה ומשחררים');
   }
 });
@@ -231,15 +268,15 @@ function setPower(p) { S.aim.power = p; const el = $('power'); el.style.setPrope
   for (const k of ['pointerup', 'pointercancel']) f.addEventListener(k, () => fx = null);
   const big = $('spin').querySelector('.bigball'), put = e => {
     const b = big.getBoundingClientRect(); let x = ((e.clientX - b.left) / b.width - .5) * 2, y = (.5 - (e.clientY - b.top) / b.height) * 2; const l = Math.hypot(x, y); if (l > 0.56) { x *= .56 / l; y *= .56 / l; }
-    S.aim.side = x * 0.86; S.aim.vert = y * 0.86; hud();
+    const k = 0.86 * (1 + 0.04 * edge()[2]); S.aim.side = x * k; S.aim.vert = y * k; hud();
   };
   big.addEventListener('pointerdown', e => { big.setPointerCapture(e.pointerId); put(e); }); big.addEventListener('pointermove', e => { if (e.buttons) put(e); });
 }
-$('bSpin').onclick = () => { if (isMine()) $('spin').hidden = false; }; $('spinOk').onclick = () => $('spin').hidden = true;
-$('spinReset').onclick = () => { S.aim.side = S.aim.vert = 0; hud(); }; $('spin').addEventListener('pointerdown', e => { if (e.target === $('spin')) $('spin').hidden = true; });
-$('bCam').onclick = () => { S.cam = S.cam === 'top' ? 'aim' : 'top'; view.mode = S.phase === 'run' && S.cam !== 'top' ? 'watch' : S.cam; hud(); };
+const shutSpin = () => { $('spin').hidden = true; solo.spun = true; }; $('bSpin').onclick = () => { if (isMine()) $('spin').hidden = false; }; $('spinOk').onclick = shutSpin;
+$('spinReset').onclick = () => { S.aim.side = S.aim.vert = 0; hud(); }; $('spin').addEventListener('pointerdown', e => { if (e.target === $('spin')) shutSpin(); });
+$('bCam').onclick = () => { solo.turned = true; S.cam = S.cam === 'top' ? 'aim' : 'top'; view.mode = S.phase === 'run' && S.cam !== 'top' ? 'watch' : S.cam; hud(); };
 $('bMenu').onclick = () => show('sPause'); $('resume').onclick = () => show(null); $('quit').onclick = toMenu;
-$('sndBtn').onclick = () => { snd.sound.on = !snd.sound.on; store.set('pool-mute', snd.sound.on ? '' : '1'); show('sPause'); };
+$('sndBtn').onclick = () => { save.change(me => { me.set.volume = me.set.volume > 0.01 ? 0 : 0.9; }); settings(); show('sPause'); };
 $('rulesBtn').onclick = () => show('sRules'); $('rulesBack').onclick = () => show('sPause');
 addEventListener('keydown', e => {
   if (!isMine() || /INPUT/.test(document.activeElement?.tagName)) return; const f = e.shiftKey ? 0.0012 : 0.008;
@@ -250,20 +287,27 @@ addEventListener('keydown', e => {
 
 // ---- menus ------------------------------------------------------------------------------------
 
-const seatsFor = (mode, two) => mode === 'ai' ? [{ kind: 'me', name: store.get('pool-name') || 'אני' }, { kind: 'ai', name: 'המחשב' }] : Array.from({ length: two ? 4 : 2 }, (_, i) => ({ kind: 'me', name: 'שחקן ' + (two ? [1, 3, 2, 4][i] : i + 1) }));
+const seatsFor = (mode, two) => mode === 'ai' ? [{ kind: 'me', name: store.get('pool-name') || 'אני', face: save.me.use.face }, S.stage !== null && S.stage !== undefined ? { kind: 'ai', name: STAGES[S.stage].name, face: STAGES[S.stage].face, cue: STAGES[S.stage].cue } : { kind: 'ai', name: 'המחשב', face: 'b8', cue: { easy: 'house', medium: 'walnut', hard: 'carbon' }[S.level] }] : Array.from({ length: two ? 4 : 2 }, (_, i) => ({ kind: 'me', face: ['b1', 'b10', 'b3', 'b13'][i], name: 'שחקן ' + (two ? [1, 3, 2, 4][i] : i + 1) }));
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-for (const b of document.querySelectorAll('.back')) b.onclick = () => show('sHome');
+for (const b of document.querySelectorAll('.back')) b.onclick = () => { snd.tap(); show('sHome'); };
 $('goAi').onclick = () => { snd.unlock(); show('sAi'); };
-for (const b of document.querySelectorAll('#sAi [data-l]')) b.onclick = () => { S.level = b.dataset.l; S.first = 0; startMatch('ai', seatsFor('ai'), newSeed(), 0); };
+for (const b of document.querySelectorAll('#sAi [data-l]')) b.onclick = () => { S.level = b.dataset.l; S.first = 0; S.stage = null; startMatch('ai', seatsFor('ai'), newSeed(), 0); };
 $('goLocal').onclick = () => { snd.unlock(); show('sLocal'); };
 for (const b of document.querySelectorAll('#sLocal [data-p]')) b.onclick = () => { S.first = 0; startMatch('local', seatsFor('local', b.dataset.p === '4'), newSeed(), 0); };
 $('goFriends').onclick = () => { snd.unlock(); $('name').value ||= store.get('pool-name') || ''; $('netMsg').textContent = ''; show('sFriends'); };
 // Inside Claude a room only reaches people invited to the page by name, so the open website comes first there.
 const WEB = window.playLink;
 if (window.claude) { $('webLink').href = WEB; $('web').hidden = false; $('roomForm').hidden = true; $('inside').onclick = () => { $('web').hidden = true; $('roomForm').hidden = false; }; }
-$('overHome').onclick = toMenu; $('overRoom').onclick = () => { net?.send({ t: 'lobby' }); backToLobby(); hostSync(); };
+function playStage(i) { S.stage = i; S.level = STAGES[i]; startMatch('ai', seatsFor('ai'), newSeed(), S.first = 0, i); toast(`שלב ${i + 1}: ${STAGES[i].name}`, false, 2200); }
+// A table for one: free practice, a practice shot or the lesson.
+function soloTable(hand) {
+  Object.assign(S, { mode: 'solo', stage: null, seats: [{ kind: 'me', name: '', face: 'b1' }, { kind: 'none', name: '', face: 'b1' }], game: { ...newGame(0), broke: true, hand }, n: 0, phase: 'aim', inbox: [], thinking: null, pull: 0, late: null, track: null }); solo.rackUp = () => { rack(table, newSeed()); view.scrambleBalls(newSeed() % 1000); view.setBalls(table.balls); };
+  look(); show(null); view.snap = false; wake();
+}
+$('overHome').onclick = () => ads.between('after-match').then(toMenu); $('overMap').onclick = () => { const i = S.stage; ads.between('after-stage').then(() => { toMenu(); ui.stage = null; show('sCareer'); }); }; $('overRoom').onclick = () => { net?.send({ t: 'lobby' }); backToLobby(); hostSync(); };
 $('again').onclick = () => {
-  if (S.mode !== 'net') return startMatch(S.mode, S.seats, newSeed(), S.first ^= 1);
+  if (S.stage !== null) { const i = S.stage + ($('again').textContent === 'לשלב הבא' ? 1 : 0); return ads.between('next-stage').then(() => playStage(i)); }
+  if (S.mode !== 'net') return ads.between('next-match').then(() => startMatch(S.mode, S.seats, newSeed(), S.first ^= 1));
   if (net.host) nextMatch(); else { net.send({ t: 'again' }); $('again').disabled = true; $('again').textContent = 'מחכים למארח'; }
 }; S.first = 0;
 
@@ -287,23 +331,25 @@ function wire() {
   net.on.msg = receive;
   net.on.seek = k => { if (S.mode !== 'net') $('netMsg').textContent = NET[navigator.onLine === false ? 'offline' : k]; };
   net.on.up = () => {
-    net.send({ t: 'name', name: myName() }); if (S.mode !== 'net') return; toast('מחוברים שוב', false, 1500); if (S.deadline) S.deadline = Math.max(S.deadline, performance.now() + 20000);
+    net.send(hello()); if (S.mode !== 'net') return; toast('מחוברים שוב', false, 1500); if (S.deadline) S.deadline = Math.max(S.deadline, performance.now() + 20000);
     if ((S.phase === 'aim' || S.phase === 'over') && room.seats.includes(me)) net.send({ t: 'end', n: S.n, st: table.save(), g: S.game });   // in case the last word was lost with the line
   };
   net.on.peers = ids => {
-    const known = new Map(roster.map(p => [p.id, p])); roster = ids.map(id => known.get(id) || { id, name: id === me ? myName() : '' }); // the order of arrival is the queue
+    const known = new Map(roster.map(p => [p.id, p])); roster = ids.map(id => known.get(id) || { ...(id === me ? hello() : { name: '' }), id }); // the order of arrival is the queue
     roster.sort((a, b) => (known.has(b.id) - known.has(a.id)) || 0); if (known.size) roster.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99)); order = roster.map(p => p.id); hostSync(); checkSeats();
   };
   net.on.down = why => { if (why === 'retry') { if (S.mode === 'net') toast('החיבור נקטע, מתחברים מחדש', true, 4600); else $('lobbyMsg').textContent = 'החיבור נקטע, מתחברים מחדש.'; return; } toMenu(); $('netMsg').textContent = 'החיבור לחדר נסגר.'; show('sFriends'); };
 }
+// Who I am, for the others in the room: they see my sign, and my cue in my hands.
+const hello = () => ({ t: 'name', name: myName(), cue: save.using('cue').id, face: save.me.use.face }), idOf = (list, id) => list.some(x => x.id === id) ? id : list[0].id;
 let order = [], absent = {};
 const tab = { get: k => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { if (v) sessionStorage.setItem(k, JSON.stringify(v)); else sessionStorage.removeItem(k); } catch { /* private mode */ } } };
 async function host(back) {
   const old = back?.code ? back : null; let mine; if (!old) store.set('pool-name', $('name').value.trim()); $('netMsg').textContent = old ? 'פותחים שוב את החדר' : 'פותחים חדר'; $('mk').disabled = true;
   try {
-    mine = net = await makeNet(); wire(); await net.create(old?.code); if (net !== mine) return; roster = [{ id: me, name: myName() }]; order = [me];
+    mine = net = await makeNet(); wire(); await net.create(old?.code); if (net !== mine) return; roster = [{ ...hello(), id: me }]; order = [me];
     if (!window.claude) { history.replaceState(null, '', location.pathname + location.search + '#' + net.code); tab.set('pool-room', { code: net.code }); }
-    const l = old?.live; if (l && gOk(l.g) && stOk(l.st) && Array.isArray(l.seats)) { room = { ...room, live: true, seats: l.seats, host: me, duo: !!l.duo, how: l.how || 0 }; order = l.order; roster = [{ id: me, name: myName() }]; Object.assign(S, { mode: 'net', seats: seatList(l.seats).map((x, i) => ({ ...x, name: l.names[i] })), game: l.g, n: l.n, inbox: [], late: null }); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); wake(); checkSeats(); }
+    const l = old?.live; if (l && gOk(l.g) && stOk(l.st) && Array.isArray(l.seats)) { room = { ...room, live: true, seats: l.seats, host: me, duo: !!l.duo, how: l.how || 0 }; order = l.order; roster = [{ ...hello(), id: me }]; Object.assign(S, { mode: 'net', seats: seatList(l.seats).map((x, i) => ({ ...x, name: l.names[i] })), game: l.g, n: l.n, inbox: [], late: null }); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); wake(); checkSeats(); }
     else lobby();
   } catch (e) { if (net !== mine) return; net?.close(); net = null; failed(e); } $('mk').disabled = false;
 }
@@ -311,7 +357,7 @@ function remember() { if (net?.host && !window.claude) tab.set('pool-room', { co
 async function join(code) {
   code = cleanCode(code); if (code.length !== 5) { $('netMsg').textContent = 'בקוד יש 5 תווים.'; return; }
   store.set('pool-name', $('name').value.trim()); $('netMsg').textContent = NET.looking; $('jn').disabled = $('mk').disabled = true; let mine;
-  try { mine = net = await makeNet(); wire(); await net.join(code); if (net !== mine) return; net.send({ t: 'name', name: myName() }); lobby(); } catch (e) { if (net === mine) { net?.close(); net = null; failed(e); } } $('jn').disabled = $('mk').disabled = false;
+  try { mine = net = await makeNet(); wire(); await net.join(code); if (net !== mine) return; net.send(hello()); lobby(); } catch (e) { if (net === mine) { net?.close(); net = null; failed(e); } } $('jn').disabled = $('mk').disabled = false;
 }
 $('sFriends').querySelector('.back').addEventListener('click', () => { $('sFriends').classList.remove('invited'); if (net) { net.close(); net = null; } $('jn').disabled = $('mk').disabled = false; });   // stops looking
 function lobby() {
@@ -326,7 +372,7 @@ function lobby() {
 }
 for (const b of $('kinds').children) b.onclick = () => { room.duo = b.dataset.duo === '1'; hostSync(); };
 $('mix').onclick = () => { room.how = (room.how + 1) % ways(roster.length); hostSync(); };
-function hostSync() { if (!net?.host) return; net.send({ t: 'room', list: roster.map(p => [p.id, p.name]), host: me, live: room.live, duo: room.duo, how: room.how, seats: room.seats, n: S.n, st: room.live ? { b: S.phase === 'run' ? S.saved : table.save(), g: S.game } : null }); lobby(); }
+function hostSync() { if (!net?.host) return; net.send({ t: 'room', list: roster.map(p => [p.id, p.name, p.cue, p.face]), host: me, live: room.live, duo: room.duo, how: room.how, seats: room.seats, n: S.n, st: room.live ? { b: S.phase === 'run' ? S.saved : table.save(), g: S.game } : null }); lobby(); }
 function nextMatch() {
   if (!net?.host || roster.length < 2) { if (net && roster.length < 2) { toast('מחכים לעוד שחקן'); backToLobby(); hostSync(); } return; }
   const won = S.game?.winner != null && room.seats.length > 0, l = lineup(order.filter(id => roster.some(p => p.id === id)), { duo: room.duo, how: room.how, last: won ? { seats: room.seats, winner: S.game.winner } : null });
@@ -336,7 +382,7 @@ function setSeats(ids) { room.seats = ids; S.seats = seatList(ids); }
 function begin(m) { room.live = true; room.seats = m.seats; absent = {}; startMatch('net', seatList(m.seats), m.seed, m.br); if (!m.seats.includes(me)) toast('צופים במשחק, התור שלך אחריו', false, 3000); }
 // The computers of a room play on the phone of whoever opened it.
 const cpuName = (id, ids) => ids.filter(isCpu).length === 1 ? 'המחשב' : 'מחשב ' + id.slice(3);
-const seatList = ids => ids.map(id => ({ id, kind: id === me ? 'me' : isCpu(id) && net?.host ? 'ai' : 'net', name: isCpu(id) ? cpuName(id, ids) : roster.find(p => p.id === id)?.name || 'שחקן' }));
+const seatList = ids => ids.map(id => ({ id, kind: id === me ? 'me' : isCpu(id) && net?.host ? 'ai' : 'net', cue: roster.find(p => p.id === id)?.cue || 'house', face: roster.find(p => p.id === id)?.face || 'b8', name: isCpu(id) ? cpuName(id, ids) : roster.find(p => p.id === id)?.name || 'שחקן' }));
 const plays = (from, id) => !!id && (from === id || (isCpu(id) && from === room.host));
 function backToLobby() { Object.assign(S, { mode: 'menu', phase: 'menu', game: null }); room.live = false; view.mode = 'menu'; view.setGuide(null); view.setCue(null); hud(); lobby(); show('sLobby'); }
 function checkSeats() {
@@ -363,9 +409,9 @@ function receive(m, from) {
   if (!m || typeof m !== 'object' || !net) return; if (from === 'host') from = room.host || from;
   const turnId = S.mode === 'net' && S.game ? room.seats[seatAt(S.game)] : null, isHost = from === room.host || from === 'host';
   switch (m.t) {
-    case 'name': { if (!net.host) return; const p = roster.find(p => p.id === from); if (p) { p.name = String(m.name || 'שחקן').slice(0, 14); const i = room.seats.indexOf(from); if (i >= 0 && S.seats[i]) S.seats[i].name = p.name; hostSync(); hud(); } break; }
+    case 'name': { if (!net.host) return; const p = roster.find(p => p.id === from); if (p) { p.name = String(m.name || 'שחקן').slice(0, 14); p.cue = idOf(CUES, m.cue); p.face = idOf(FACES, m.face); const i = room.seats.indexOf(from); if (i >= 0 && S.seats[i]) Object.assign(S.seats[i], { name: p.name, cue: p.cue, face: p.face }); hostSync(); hud(); } break; }
     case 'room': {
-      if (net.host || !Array.isArray(m.list)) return; room.host = m.host; roster = m.list.slice(0, 32).map(([id, name]) => ({ id: String(id), name: String(name || '').slice(0, 14) })); room.duo = !!m.duo; room.how = Number.isInteger(m.how) && m.how >= 0 ? m.how : 0;
+      if (net.host || !Array.isArray(m.list)) return; room.host = m.host; roster = m.list.slice(0, 32).map(([id, name, cue, sign]) => ({ id: String(id), name: String(name || '').slice(0, 14), cue: idOf(CUES, cue), face: idOf(FACES, sign) })); room.duo = !!m.duo; room.how = Number.isInteger(m.how) && m.how >= 0 ? m.how : 0;
       if (m.live && seatsOk(m.seats) && m.st && gOk(m.st.g) && stOk(m.st.b) && (S.mode !== 'net' || !room.live || (m.n > S.n && S.phase !== 'run'))) {   // arriving, or back after a break
         room.live = true; room.seats = m.seats; Object.assign(S, { mode: 'net', seats: seatList(m.seats), game: m.st.g, n: m.n, inbox: [], late: null }); table.load(m.st.b); view.setBalls(table.balls); show(null); beginTurn(); wake();
       } else if (!m.live && S.mode === 'net' && S.phase !== 'over') backToLobby(); else { if (m.live && S.mode === 'net' && seatsOk(m.seats) && m.seats.length === S.seats.length && m.seats.join() !== room.seats.join()) { setSeats(m.seats); hud(); } lobby(); }
@@ -398,10 +444,9 @@ $('says').firstElementChild.append(...SAYS.map((t, k) => { const b = document.cr
 // ---- start-up ---------------------------------------------------------------------------------------
 
 let lock, hidAt = 0; async function wake() { if (window.claude) return; try { lock ||= await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null); } catch { /* not allowed */ } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { hidAt = Date.now(); return; } prev = performance.now(); view.dirty = view.shadowDirty = true; if (S.deadline) S.deadline = Math.max(S.deadline, prev + 15000); if (S.mode !== 'menu' || net) wake(); net?.wake?.(Date.now() - hidAt); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { hidAt = Date.now(); return; } prev = performance.now(); view.dirty = view.shadowDirty = true; save.me = save.read(); if (S.deadline) S.deadline = Math.max(S.deadline, prev + 15000); if (S.mode !== 'menu' || net) wake(); net?.wake?.(Date.now() - hidAt); });
 addEventListener('pagehide', e => { if (!e.persisted) net?.close(true); }); addEventListener('resize', () => { view.resize(); tray.dirty = true; }); addEventListener('contextmenu', e => e.preventDefault());
-snd.sound.on = !store.get('pool-mute');
-for (const k of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(k, () => snd.unlock(), { passive: true, capture: true }); // phones only start sound from a finished touch
+for (const k of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(k, () => { snd.unlock(); ads.start(); }, { passive: true, capture: true }); // phones only start sound from a finished touch
 S.saved = null; // the host hands newcomers the table as it was before the running shot
 { const strike = table.strike.bind(table); table.strike = (...a) => { S.saved = table.save(); strike(...a); }; }
 
@@ -409,10 +454,10 @@ S.saved = null; // the host hands newcomers the table as it was before the runni
 const hot = window.claude?.hot; if (window.claude) RoomNet.available();   // asks early: the answer can take a while
 
 hot?.snapshot?.(() => ({ name: $('name').value, code: net && !net.host ? net.code : $('code').value, friends: !!net,
-  live: (S.mode === 'ai' || S.mode === 'local') && S.phase !== 'over' ? { mode: S.mode, level: S.level, first: S.first, n: S.n, g: S.game, st: S.phase === 'run' ? S.saved : table.save() } : null }));
+  live: (S.mode === 'ai' || S.mode === 'local') && S.phase !== 'over' ? { mode: S.mode, level: S.level, stage: S.stage, first: S.first, n: S.n, g: S.game, st: S.phase === 'run' ? S.saved : table.save() } : null }));
 function resume(d) {
   if (d?.name) $('name').value = String(d.name).slice(0, 14); if (d?.code) $('code').value = cleanCode(String(d.code)); const l = d?.live;
-  if (l && gOk(l.g) && stOk(l.st) && (l.mode === 'ai' || l.mode === 'local')) { Object.assign(S, { mode: l.mode, level: l.level, first: l.first, seats: seatsFor(l.mode, l.g.size === 2), game: l.g, n: l.n, inbox: [], late: null }); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); }
+  if (l && gOk(l.g) && stOk(l.st) && (l.mode === 'ai' || l.mode === 'local')) { const stage = Number.isInteger(l.stage) && STAGES[l.stage] ? l.stage : null; Object.assign(S, { mode: l.mode, stage, level: stage !== null ? STAGES[stage] : ['easy', 'medium', 'hard'].includes(l.level) ? l.level : 'medium', track: { pots: 0, shots: 0, fouls: 0, run: 0, t0: performance.now() }, first: l.first }); Object.assign(S, { seats: seatsFor(l.mode, l.g.size === 2), game: l.g, n: l.n, inbox: [], late: null }); look(); table.load(l.st); view.setBalls(table.balls); show(null); beginTurn(); }
   else if (d?.friends) { $('web').hidden = true; $('roomForm').hidden = false; $('netMsg').textContent = 'המשחק עודכן. אפשר להיכנס שוב עם הקוד.'; show('sFriends'); }
 }
 
@@ -420,7 +465,7 @@ function resume(d) {
   try {
     await Promise.all([document.fonts.load('700 40px Rubik', '123'), view.load(p => $('barFill').style.width = p * 100 + '%')]);
     await Promise.race([window.newest, new Promise(ok => setTimeout(ok, 2500))]); window.started = true;       // on the public link: a newer version replaces this page before anyone plays
-    rack(table, 7); view.scrambleBalls(7); view.setBalls(table.balls); view.snap = true; document.body.classList.remove('loading'); show('sHome');
+    S.stage = null; look(); settings(); rack(table, 7); view.scrambleBalls(7); view.setBalls(table.balls); view.snap = true; document.body.classList.remove('loading'); show('sHome');
     const code = cleanCode(location.hash.slice(1)); const old = tab.get('pool-room');
     if (code.length === 5 && old?.code === code) { $('name').value = store.get('pool-name') || ''; show('sFriends'); host(old); }   // the phone reloaded the page while it was away
     else if (code.length === 5) { $('code').value = code; $('name').value = store.get('pool-name') || ''; $('sFriends').classList.add('invited'); $('netMsg').textContent = 'קיבלת הזמנה. כותבים שם ולוחצים על כניסה.'; show('sFriends'); }
@@ -428,4 +473,4 @@ function resume(d) {
     prev = performance.now(); requestAnimationFrame(loop);
   } catch (e) { console.error(e); $('loadText').textContent = 'הטעינה נכשלה. כדאי לרענן את העמוד, או לנסות בדפדפן אחר.'; }
 })();
-window.__pool = { S, table, view, tray, get net() { return net; }, get room() { return room; }, startMatch, fire, turnAim };  // for the tests
+window.__pool = { S, table, view, tray, over, save, ui, ads, solo, P, get net() { return net; }, get room() { return room; }, startMatch, fire, turnAim };  // for the tests

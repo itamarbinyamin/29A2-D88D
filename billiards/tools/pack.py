@@ -23,11 +23,11 @@ for t in {m['t'] for m in mats.values() if m.get('t')}:
             continue
         im = Image.open(p).convert('RGB'); im.thumbnail((n, n), Image.LANCZOS); im.save(f'{out}/{t}_{kind}.webp', quality={'c': 74 if t == 'brick' else 84, 'n': 93, 'r': 80}[kind], method=6)
 Image.open(f'{tex}/wear_c.webp').save(f'{out}/wear.webp', quality=82, method=6)
-for n in ('room', 'cue'):
+for n in ('room',):                                  # the cues are painted in the browser, see js/cues.js
     subprocess.run(shlex.split(gt) + ['meshopt', f'{bake}/{n}.glb', f'{out}/{n}.glb', '--level', 'medium', '--quantize-texcoord', '14', '--quantize-position', '16', '--quantize-normal', '10'], check=True, stdout=subprocess.DEVNULL)
 if os.path.exists(f'{bake}/env.hdr'): shutil.copy(f'{bake}/env.hdr', f'{out}/env.hdr')
 # Some hosts serve .glb and .hdr only as downloads. As text they load everywhere (and gzip well).
-for f in ('room.glb', 'cue.glb', 'env.hdr'):
+for f in ('room.glb', 'env.hdr'):
     if os.path.exists(f'{out}/{f}'):
         open(f'{out}/{f}.txt', 'wb').write(base64.b64encode(open(f'{out}/{f}', 'rb').read())); os.remove(f'{out}/{f}')
 files = {f: os.path.getsize(f'{out}/{f}') for f in sorted(os.listdir(out)) if f.endswith(('.webp', '.txt'))}

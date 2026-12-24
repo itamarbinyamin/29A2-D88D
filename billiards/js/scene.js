@@ -4,10 +4,13 @@ import { R, HL, HW, POCKETS } from './physics.js';
 import { Sharp } from './sharp.js';
 import { grab } from './grab.js';
 import { Guide } from './guide.js';
+import { Effects } from './fx.js';
+import { makeCue, cuePicture } from './cues.js';
+import { find, CLOTHS } from './goods.js';
 
 export const BED = 0.79;
 const LAMPS = [-0.62, 0, 0.62], LAMP_Y = 1.738;
-const COLORS = ['#f4eedd', '#f0b400', '#0c3ea3', '#cf1d1a', '#4c2182', '#ea6410', '#0a6a3c', '#7b1520', '#111010'];
+let COLORS = find('balls', 'classic').ink;                   // white, then 1 to 8
 export const ballColor = id => id === 0 ? COLORS[0] : COLORS[id > 8 ? id - 8 : id];
 
 // ---- shaders shared by the cloth, the cushions and the balls -------------------
@@ -42,7 +45,15 @@ const BALL_PAINT = /* glsl */`
     vec2 cell = vec2(float(uSelf % 4), float(3 - uSelf / 4)), at = clamp(vec2(n.x * s, n.y) / 0.92 + 0.5, 0.01, 0.99);
     float ink = textureGrad(uDigits, (cell + at) / 4.0, dFdx(n.xy) / 3.68, dFdy(n.xy) / 3.68).r;
     if (uSelf == 0) { float d = acos(min(1.0, max(a.x, max(a.y, a.z)))), w = fwidth(d) * 0.75 + 1e-4; return mix(vec3(0.42, 0.016, 0.012), uWhite, smoothstep(0.095 - w, 0.095 + w, d)); }
-    vec3 c = uSelf > 8 ? mix(uInk, uWhite, smoothstep(0.548 - wy, 0.548 + wy, y)) : uInk;
+    vec3 tone = uInk;
+    if (uStyle == 1) {                                     // marble: veins in the colour
+      vec3 q = n * 3.1 + float(uSelf) * 1.7; float v = 0.0, h = 0.5; for (int i = 0; i < 4; i++) { q = vec3(0.8 * q.y - 0.6 * q.z, 0.6 * q.y * 0.6 + 0.8 * q.x, 0.8 * q.z + 0.36 * q.x) * 1.7 + sin(q.zxy * 1.3); v += h * abs(sin(q.x + sin(q.y))); h *= 0.55; }
+      float vein = pow(1.0 - clamp(v * 1.15, 0.0, 1.0), 3.0); tone = mix(uInk * (0.55 + 0.75 * v), uWhite * 0.85 + uInk * 0.2, vein * 0.85);
+    } else if (uStyle == 2) {                              // flakes of metal in the lacquer
+      vec3 g = floor(n * 95.0), f = fract(sin(vec3(dot(g, vec3(127.1, 311.7, 74.7)), dot(g, vec3(269.5, 183.3, 246.1)), dot(g, vec3(113.5, 271.9, 124.6)))) * 43758.5);
+      tone = uInk * (0.62 + 0.5 * f.x) + (uInk * 2.2 + 0.10) * pow(f.y, 9.0);
+    }
+    vec3 c = uSelf > 8 ? mix(tone, uWhite, smoothstep(0.548 - wy, 0.548 + wy, y)) : tone;
     c = mix(uWhite, c, smoothstep(0.487 - wr, 0.487 + wr, r));
     return mix(c, vec3(0.009, 0.007, 0.006), ink * (1.0 - smoothstep(0.46, 0.48, r)));
   }`;
@@ -56,18 +67,23 @@ const look = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <to
 // captured above the middle of the table, and the lamps hang at a known height.
 // For everything that isn't the table top, what lies below is floor and not cloth.
 const roomLight = room => /* glsl */`
+  #ifndef TINTED
+  uniform vec3 uTint;
+  #endif                                                   // uTint: the cloth now, against the green one of the picture
   vec3 roomFrom(vec3 p, vec3 d, float rough) {             // what is seen from p along d
+    vec3 tint = vec3(1.0);
     bool over = ${room ? 'false' : `p.y > ${(BED - 0.03).toFixed(3)}`};
     vec3 lo = vec3(-3.6, over ? ${BED} : 0.0, -2.9), hi = vec3(3.6, ${LAMP_Y}, 2.9);
     if (p.y < 1.7) {
       vec3 far = d;
       d += vec3(equal(d, vec3(0.0))) * 1e-5;
-      vec3 t = max((lo - p) / d, (hi - p) / d); d = p + d * max(min(min(t.x, t.y), t.z), 0.02) - vec3(0.0, 0.885, 0.0);
+      vec3 t = max((lo - p) / d, (hi - p) / d), at = p + d * max(min(min(t.x, t.y), t.z), 0.02); d = at - vec3(0.0, 0.885, 0.0);
+      if (over && far.y < 0.0) tint = mix(uTint, tint, max(smoothstep(0.98, 1.10, abs(at.x)), smoothstep(0.48, 0.60, abs(at.z))));
       d = mix(normalize(d), normalize(far), smoothstep(1.05, 1.65, p.y));       // high up the lamps are level with the eye
     }
     d = normalize(d); vec3 c = textureLod(envMap, envMapRotation * d, roughnessToMip(rough)).rgb;
     if (!over) c = mix(c, dot(c, vec3(0.3, 0.5, 0.2)) * vec3(0.62, 0.40, 0.25), smoothstep(0.12, -0.10, d.y));
-    return c * envMapIntensity;
+    return c * envMapIntensity * tint;
   }
   vec3 roomRadiance(vec3 p, vec3 v, vec3 n, float rough) { return roomFrom(p, normalize(mix(reflect(v, n), n, pow4(rough))), rough); }`;
 
@@ -83,9 +99,8 @@ export class View {
     this.balls = []; this.falling = []; this.dirty = true; this.shadowDirty = true;
     this.aim = { dx: 1, dy: 0 }; this.pitch = 0.36; this.mode = 'menu'; this.zoom = 1;
     this.camPos = new T.Vector3(-1.9, 1.5, 1.4); this.camLook = new T.Vector3(0.2, 0.85, 0); this.goalPos = this.camPos.clone(); this.goalLook = this.camLook.clone();
-    this.uBalls = { value: Array.from({ length: 16 }, () => new T.Vector4()) };
-    this.uBallCol = { value: Array.from({ length: 16 }, (_, i) => new T.Color(ballColor(i)).multiplyScalar(i > 8 ? 1 : 1)) };
-    for (let i = 9; i < 16; i++) this.uBallCol.value[i].lerp(new T.Color(COLORS[0]), 0.45);
+    this.uBalls = { value: Array.from({ length: 16 }, () => new T.Vector4()) }; this.uTint = { value: new T.Vector3(1, 1, 1) }; this.uStyle = { value: 0 }; this.mats = {}; this.skin = {}; this.cueCache = new Map(); this.lift = 0;
+    this.uBallCol = { value: Array.from({ length: 16 }, () => new T.Color()) }; this.uInks = Array.from({ length: 16 }, () => ({ value: new T.Color() })); this.uWhite = { value: new T.Color() }; this.inks();
     this.sharp = new Sharp(window.devicePixelRatio || 1); this.dpr = this.sharp.dpr; this.idle = this.run = 0; this.resize();
   }
 
@@ -123,17 +138,17 @@ export class View {
 
     this.wear = await tex('wear.webp', false, T.ClampToEdgeWrapping);
     const gl = new T.GLTFLoader(); gl.setMeshoptDecoder(T.MeshoptDecoder);
-    const [room, cue] = await Promise.all(['room.glb', 'cue.glb'].map(async n => (await gl.parseAsync(await buf(n), '')).scene));
+    const room = (await gl.parseAsync(await buf('room.glb'), '')).scene; this.scans = { maple: maps.maplec.image, sapele: maps.sapelec.image, leather: maps.leatherc.image }; this.sharpness = max;
     this.lampParts = [];
     const dress = root => root.traverse(o => {
       if (!o.isMesh) return;
       const [group, mat] = (o.userData.name || o.parent.userData.name).split('.');
-      o.material = this.material(group, mat, list.materials[mat], maps, light[group]);
+      o.material = this.material(group, mat, list.materials[mat], maps, light[group]); (this.mats[mat] ||= []).push(o.material);
       o.matrixAutoUpdate = false; o.updateMatrix();
       if (group === 'lamp' || mat === 'bulb') this.lampParts.push(o);
     });
-    dress(room); dress(cue); this.scene.add(room);
-    this.cue = new T.Group(); this.cue.add(cue); this.scene.add(this.cue); this.cue.visible = false;
+    dress(room); this.scene.add(room);
+    this.cue = new T.Group(); this.scene.add(this.cue); this.cue.visible = false; this.stand = new T.Group(); this.scene.add(this.stand); this.stand.visible = false; this.fx = new Effects(this.scene);
     this.makeBalls(); this.makeGuides(); this.makeGlow(); this.makeShadowPass();
     onProgress(1); this.resize();
   }
@@ -154,7 +169,7 @@ export class View {
     if (lm) { m.lightMap = lm.t; m.lightMapIntensity = lm.scale * Math.PI * (group === 'shell' || group === 'props' ? 1.45 : 1); }   // the room, a little brighter than life
     const cloth = name === 'cloth', cushion = name === 'cushion', glass = name.startsWith('glass'), casting = name === 'casting';
     m.onBeforeCompile = sh => {
-      look(sh);
+      look(sh); sh.uniforms.uTint = this.uTint;
       if (lm) {
         // The light map already holds all diffuse light, so the environment only adds reflections,
         // and those fade where the baked light says it is dark.
@@ -199,14 +214,14 @@ export class View {
   // ---- balls ----------------------------------------------------------------------
 
   makeBalls() {
-    const geo = new T.SphereGeometry(R, 48, 32), digits = { value: digitSheet() }, white = new T.Color(COLORS[0]);
+    const geo = new T.SphereGeometry(R, 48, 32), digits = { value: digitSheet() };
     for (let i = 0; i < 16; i++) {
       const m = new T.MeshStandardMaterial({ roughness: 0.05, metalness: 0, envMap: this.env, envMapIntensity: 1 });
       m.onBeforeCompile = sh => {
-        Object.assign(sh.uniforms, { uBalls: this.uBalls, uBallCol: this.uBallCol, uSelf: { value: i }, uInk: { value: new T.Color(ballColor(i)) }, uWhite: { value: white }, uDigits: digits });
+        Object.assign(sh.uniforms, { uBalls: this.uBalls, uBallCol: this.uBallCol, uSelf: { value: i }, uInk: this.uInks[i], uWhite: this.uWhite, uDigits: digits, uTint: this.uTint, uStyle: this.uStyle });
         look(sh);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos, vOwn;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vOwn = position;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWPos, vOwn; uniform int uSelf; uniform vec3 uInk, uWhite; uniform sampler2D uDigits; ${BALL_LIGHT}${BALL_PAINT}
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n#define TINTED\nuniform vec3 uTint; varying vec3 vWPos, vOwn; uniform int uSelf, uStyle; uniform vec3 uInk, uWhite; uniform sampler2D uDigits; ${BALL_LIGHT}${BALL_PAINT}
           // What a mirror ray from p along d meets among the other balls: colour, and 1 for a hit.
           vec4 ballMirror(vec3 p, vec3 d) {
             float best = 1.0; vec4 col = vec4(0.0);
@@ -216,7 +231,7 @@ export class View {
               if (b < 0.0 || b > best + ${R} || q > ${(R * R).toFixed(8)}) continue;
               float t = b - sqrt(${(R * R).toFixed(8)} - q); if (t < 0.0 || t > best) continue;
               best = t; vec3 n = normalize(d * t - c);
-              col = vec4(uBallCol[i] * (0.25 + 1.1 * max(n.y, 0.0)) + vec3(0.02, 0.09, 0.05) * max(-n.y, 0.0), 1.0);
+              col = vec4(uBallCol[i] * (0.25 + 1.1 * max(n.y, 0.0)) + vec3(0.02, 0.09, 0.05) * uTint * max(-n.y, 0.0), 1.0);
             }
             return col;
           }`)
@@ -226,7 +241,7 @@ export class View {
           vec3 wn = normalize( inverseTransformDirection( geometryNormal, viewMatrix ) );
           vec3 wv = normalize( vWPos - cameraPosition ), wr = reflect( wv, wn );
           float shade = ballShade( vWPos, wn, uSelf ), under = smoothstep( -1.0, 0.35, wn.y );
-          irradiance += getIBLIrradiance( geometryNormal ) * 1.25 * shade * mix( 0.22, 1.0, under );
+          irradiance += getIBLIrradiance( geometryNormal ) * 1.25 * shade * mix( 0.22, 1.0, under ) * mix( vec3( 1.0 ), uTint, 0.7 * smoothstep( 0.35, -0.8, wn.y ) );
           vec4 hit = ballMirror( vWPos + wn * 0.0003, wr );
           // Close to the cloth the ball mirrors its own shadow.
           float down = clamp( -wr.y, 0.0, 1.0 );
@@ -236,6 +251,44 @@ export class View {
       m.customProgramCacheKey = () => 'ball';
       const o = new T.Mesh(geo, m); o.visible = false; this.scene.add(o); this.balls.push(o);
     }
+  }
+
+  inks() {
+    this.uWhite.value.set(COLORS[0]); for (let i = 0; i < 16; i++) { this.uInks[i].value.set(ballColor(i)); this.uBallCol.value[i].set(ballColor(i)); if (i > 8) this.uBallCol.value[i].lerp(this.uWhite.value, 0.45); }
+  }
+
+  // ---- what the player chose in the shop ----------------------------------------------
+
+  // {cloth, table, balls, fx, cue}: ids from goods.js; whatever is left out stays as it is.
+  equip(s) {
+    const is = this.skin, green = CLOTHS[0].c;
+    if (s.cloth && s.cloth !== is.cloth) { const c = find('cloth', s.cloth).c; for (const m of [...this.mats.cloth, ...this.mats.cushion]) m.color.setRGB(...c); this.uTint.value.set(...c.map((v, i) => Math.min(6, v / green[i]))); }
+    if (s.table && s.table !== is.table) { const t = find('table', s.table); for (const m of this.mats.rail) m.color.setRGB(...t.wood); for (const m of this.mats.woodbody) m.color.setRGB(...t.wood); for (const m of this.mats.casting) m.color.setRGB(...t.metal); }
+    if (s.balls && s.balls !== is.balls) { const b = find('balls', s.balls); COLORS = b.ink; this.uStyle.value = b.style; this.inks(); }
+    if (s.cue && s.cue !== is.cue) { this.cue.clear(); this.cue.add(this.cueOf(s.cue)); }
+    Object.assign(is, s); this.dirty = true;
+  }
+  // A cue ready to draw. The last few are kept: with friends the cue changes at every turn.
+  cueOf(id) {
+    let m = this.cueCache.get(id); if (!m) m = makeCue(id, this.scans, this.env, sh => {
+      look(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        radiance *= mix( 1.0, 0.22, smoothstep( 0.24, 0.62, material.roughness ) );      // thread, leather and rubber do not shine
+        irradiance *= 0.55 + 0.45 * smoothstep( -0.7, 0.8, inverseTransformDirection( geometryNormal, viewMatrix ).y );`);
+    }, this.sharpness);
+    this.cueCache.delete(id); this.cueCache.set(id, m); if (this.cueCache.size > 3) { const [old, o] = this.cueCache.entries().next().value; if (old !== this.skin.cue) { this.cueCache.delete(old); o.material.map.dispose(); o.material.roughnessMap.dispose(); o.material.dispose(); } } return m;
+  }
+  picture(cv, id) { cuePicture(cv, id, this.scans); }
+
+  // A circle on the cloth where the cue ball should come to rest: [x, y, radius], or null.
+  setZone(z) {
+    if (!this.zone) { this.zone = new T.Group(); for (const [a, b, op] of [[0.90, 1, 0.95], [0, 0.90, 0.16]]) { const m = new T.Mesh(new T.RingGeometry(a, b, 64), new T.MeshBasicMaterial({ color: 0xffd58a, transparent: true, opacity: op, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; this.zone.add(m); } this.scene.add(this.zone); }
+    this.zone.visible = !!z; if (z) { this.zone.position.set(z[0], BED + 0.0016, -z[1]); this.zone.scale.setScalar(z[2]); } this.dirty = true;
+  }
+
+  // Shows one thing in the space above a menu. kind: a kind from goods.js, or null.
+  show(kind, id) {
+    this.shown = kind; this.stand.clear(); this.stand.visible = kind === 'cue'; this.dirty = true; if (!kind) return; this.shownAt = 0; this.spinAt = 0;
+    if (kind === 'cue') { const m = this.cueOf(id), o = new T.Mesh(m.geometry, m.material); o.position.y = -1.45; this.stand.add(o); }
   }
 
   scrambleBalls(seed = 1) {
@@ -338,6 +391,7 @@ export class View {
     this.handRing = new T.Mesh(new T.RingGeometry(R * 1.5, R * 1.75, 56), new T.MeshBasicMaterial({ color: 0xffd58a, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
     this.handRing.rotation.x = -Math.PI / 2; this.handRing.renderOrder = 3; this.scene.add(this.handRing); this.handRing.visible = false;
   }
+  burst(kind, x, y, h = 0.01, id = 0) { const c = this.uBallCol.value[id]; this.fx.burst(kind, x, BED + h, -y, [c.r, c.g, c.b]); this.dirty = true; }
   setGuide(lines, bad) { this.dirty = true; this.guide.set(lines, bad); }
 
   // ---- cue ------------------------------------------------------------------------------
@@ -379,7 +433,16 @@ export class View {
   // Works out where the camera wants to be; frame() eases it there.
   place(cueBall, t) {
     const P = this.goalPos, L = this.goalLook, wide = this.cam.aspect > 1;
-    if (this.mode === 'menu') {
+    if (this.shown === 'cue') {
+      // the cue hangs in the lamp light, butt end near, and turns slowly
+      const a = this.spinAt * 0.5; P.set(-0.55, 1.36, 1.02); L.set(0.05, 1.22, 0.20); this.stand.position.set(-0.272, 1.172, 0.700);
+      _v.set(-0.40, -0.33, 0.80).normalize(); this.stand.quaternion.setFromUnitVectors(_up, _v); _q.setFromAxisAngle(_v, a); this.stand.quaternion.premultiply(_q); this.dirty = true;
+    } else if (this.shown) {
+      const a = Math.sin(this.spinAt * 0.22) * 0.35; this.dirty = true;
+      if (this.shown === 'balls') { P.set(0.60 - Math.cos(a) * 0.40, 1.06, 0.06 + Math.sin(a + 0.4) * 0.40); L.set(0.60, 0.80, 0); }
+      else if (this.shown === 'table' || this.shown === 'fx') { P.set(0.42 + Math.sin(a) * 0.12, 1.24, 0.98 - Math.cos(a) * 0.10); L.set(0.93, 0.80, 0.44); }
+      else { P.set(-1.72, 1.62, 0.95 + Math.sin(a) * 0.4); L.set(-0.05, 0.76, 0); }
+    } else if (this.mode === 'menu') {
       const a = 2.45 + Math.sin(t * 0.07) * 0.5; P.set(Math.cos(a) * 2.35, 1.42, Math.sin(a) * 1.75); L.set(wide ? 0.1 : 0.15, wide ? 0.95 : 1.0, 0); this.dirty = true;
     } else if (this.mode === 'top') {
       const v = Math.tan(this.cam.fov * Math.PI / 360), h = wide ? Math.max(0.90 / v, 1.36 / (v * this.cam.aspect)) : Math.max(1.72 / v, 0.93 / (v * this.cam.aspect));
@@ -395,8 +458,8 @@ export class View {
   }
 
   frame(dt, t, cueBall) {
-    this.place(cueBall, t);
-    const k = this.snap ? 1 : 1 - Math.exp(-dt * (this.mode === 'aim' ? 11 : this.mode === 'menu' ? 3 : 4.2)); this.snap = false;
+    if (this.shown) this.spinAt += Math.min(dt, 0.1); this.place(cueBall, t); if (this.fx.frame(dt)) this.dirty = true;
+    const k = this.snap ? 1 : 1 - Math.exp(-dt * (this.shown ? 5 : this.mode === 'aim' ? 11 : this.mode === 'menu' ? 3 : 4.2)); this.snap = false;
     if (this.camPos.distanceToSquared(this.goalPos) + this.camLook.distanceToSquared(this.goalLook) > 1e-8) { this.camPos.lerp(this.goalPos, k); this.camLook.lerp(this.goalLook, k); this.dirty = true; }
     if (this.falling.length) this.stepFalling(Math.min(dt, 0.03));
     const fixed = this.auto === false;
@@ -410,9 +473,10 @@ export class View {
     this.cam.up.set(0, 1, 0); if (flat < 0.05) this.cam.up.set(this.cam.aspect > 1 ? 0 : 1, 0, this.cam.aspect > 1 ? -1 : 0);
     this.cam.lookAt(this.camLook);
     const near = this.camPos.y > 2.3 ? this.camPos.y - 1.9 : 0.03, top = this.camPos.y > 2.3;   // from above, look past lamps and beams
-    if (near !== this.cam.near || top !== this.shifted) {
-      this.cam.near = near; this.shifted = top; const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
-      if (top && w < h) this.cam.setViewOffset(w, h, 26, 14, w, h); else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix();
+    const shift = top ? 'top' : this.lift;                 // lift: the part of the screen that a menu covers, from below or from the side
+    if (near !== this.cam.near || shift !== this.shifted) {
+      this.cam.near = near; this.shifted = shift; const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+      if (this.lift && !top) this.cam.setViewOffset(w, h, w < h ? 0 : w * this.lift / 2, w < h ? h * this.lift / 2 : 0, w, h); else if (top && w < h) this.cam.setViewOffset(w, h, 26, 14, w, h); else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix();
     }
     const lamps = this.camPos.y < 1.60 || Math.abs(this.camPos.z) > 0.9; for (const o of this.lampParts) o.visible = lamps; for (const o of this.lampGlow) o.visible = lamps;
     if (this.shadowDirty) { this.shadowDirty = false; this.renderShadows(); }
