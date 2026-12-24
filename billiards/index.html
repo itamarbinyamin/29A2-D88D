@@ -13,7 +13,7 @@
 // So there every file comes from one commit, and the page asks GitHub for a newer release and moves to it while
 // it loads. tools/release.sh writes the numbers.
 (() => {
-  const RELEASE = [2, '93c9a31d523c0bed97a2e910184bd563d31a2384'], REPO = '/itamarbinyamin/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
+  const RELEASE = [3, '67e777d96d907669501004fd66abcdbf3de0ee68'], REPO = '/itamarbinyamin/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
   window.playLink = page(RELEASE[1]); if (location.hostname !== 'raw.githack.com') return;
   const here = (location.pathname.match(/\/([0-9a-f]{40})\//) || [])[1];      // opened by the address of one version: its files are beside it
   if (here) window.playLink = page(here);
