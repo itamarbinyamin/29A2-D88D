@@ -13,7 +13,7 @@ export class BikeSim {
   reset(s, lat = 0, v = 0) { return this.place(this.map.at(s, lat), v); }
   place(p, v = 0) {
     Object.assign(this, { x: p.x, z: p.z, y: p.y ?? 0, yaw: p.yaw, v, vy: 0, air: false, airT: 0, lean: 0, leanV: 0, steer: 0, pitch: 0, wheelie: 0, wv: 0, gpitch: 0, pv: 0, spun: 0, drift: 0, burn: 0, rpm: this.spec.idle, gear: 1, shiftT: 0, tuck: 0,
-      crash: 0, crashT: 0, slip: 0, skid: 0, thr: 0, brk: 0, wheelF: 0, wheelR: 0, dive: 0, diveV: 0, impact: 0, offroad: 0, acc: 0, vx: 0, vz: 0, ghostT: 2, scrape: 0, _gy: undefined, rag: null, landed: null });
+      crash: 0, crashT: 0, slip: 0, skid: 0, shift: this.human ? 0 : undefined, thr: 0, brk: 0, wheelF: 0, wheelR: 0, dive: 0, diveV: 0, impact: 0, offroad: 0, acc: 0, vx: 0, vz: 0, ghostT: 2, scrape: 0, _gy: undefined, rag: null, landed: null });
     this.map.locate(this.x, this.z, -1, this.loc); this.y = this.map.height(this.x, this.z, this.loc); this.s = this.loc.s; return this;
   }
   ground(x, z, hint) { return this.map.height(x, z, this.map.locate(x, z, hint, this._l)); }
@@ -68,11 +68,13 @@ export class BikeSim {
 
     // --- lean & steering --- positive = right
     const vv = Math.max(this.v, .5), one = smooth(.12, .4, Math.abs(this.wheelie)), maxLean = Math.min(Math.atan(mu * .985) * S.lean, Math.atan(vv * vv / (G * 3.4))) * lerp(1, .42, one), u = clamp(inp.steer, -1, 1);
-    let target = Math.sign(u) * Math.pow(Math.abs(u), 1.25) * maxLean * lerp(1, .8, smooth(35, 80, vv));
+    // the rider's weight goes first and the bike follows it; the faster you go, the less lean a full push asks for
+    let target = Math.sign(u) * Math.pow(Math.abs(u), 1.25) * maxLean * (this.human ? lerp(.94, .66, smooth(18, 80, vv)) : lerp(1, .8, smooth(35, 80, vv)));
+    if (this.human) { this.shift = lerp(this.shift || 0, target, e(Math.abs(target) > Math.abs(this.shift || 0) ? 9 : 12)); target = this.shift; }
     const gd = this.assist ? map.guide(L, this.yaw, vv, this) : null; if (gd) { const settle = clamp((gd.dh * 2.6 - gd.lat * .035) * smooth(3, 14, vv), -.5, .5); target += this.assist * (clamp(gd.ff, -.88, .88) * (u * gd.ff < 0 ? .4 : 1) + settle * (1 - Math.abs(u) * .8)) * (gd.k ?? 1); }
     target = clamp(target, -maxLean, maxLean); const w0 = lerp(8.4, 5.4, smooth(15, 75, vv)) * Math.sqrt(S.turn) * (this.air ? .25 : 1); this.leanV += ((target - this.lean) * w0 * w0 - this.leanV * 2 * w0 * .92) * dt; this.leanV = clamp(this.leanV, -3.6, 3.6); this.lean += this.leanV * dt;
     // rear brake breaks the back wheel loose
-    const dT = br && !this.air && this.v > 6 && Math.abs(this.wheelie) < .1 ? (Math.abs(u) > .12 ? Math.sign(u) * (.30 + .42 * Math.abs(u)) : this.drift * .97) : this.slide && this.slip > .04 && this.thr > .6 && Math.abs(this.lean) > .3 && !this.air ? Math.sign(this.lean) * Math.min(.13, .03 + this.slip * .3) : 0; this.drift = lerp(this.drift, dT, e(dT ? 3.6 : 4.2)); if (Math.abs(this.drift) < .002) this.drift = 0; if (Math.abs(this.drift) > .1) this.slip = Math.max(this.slip, Math.abs(this.drift) * 1.5);
+    const dT = br && !this.air && this.v > 6 && Math.abs(this.wheelie) < .1 ? (Math.abs(u) > .12 ? Math.sign(u) * (.30 + .42 * Math.abs(u)) : this.drift * .97) : this.human && this.slip > .04 && this.thr > .6 && Math.abs(this.lean) > .3 && !this.air ? Math.sign(this.lean) * Math.min(.13, .03 + this.slip * .3) : 0; this.drift = lerp(this.drift, dT, e(dT ? 3.6 : 4.2)); if (Math.abs(this.drift) < .002) this.drift = 0; if (Math.abs(this.drift) > .1) this.slip = Math.max(this.slip, Math.abs(this.drift) * 1.5);
     if (!this.air && this.burn < .3) { const yr = G * Math.tan(clamp(this.lean, -1.08, 1.08)) / vv + this.drift * 1.15 * smooth(4, 12, vv) * lerp(1, .55, smooth(20, 45, vv)); this.yaw += yr * dt; this.steer = lerp(this.steer, clamp(1.75 * yr / Math.max(vv, 2.2) - this.leanV * lerp(.035, .062, smooth(8, 22, vv)) - this.drift * .9, -.55, .55), e(14)); } else if (this.burn > .3) this.steer = lerp(this.steer, u * .4, e(8));
     if (off > .7 && Math.abs(this.lean) > .62 && vv > 17) this.skid += dt * 2.4; else this.skid = Math.max(0, this.skid - dt * 2); if (this.skid > .55) return this._wipe('low', 0);
 

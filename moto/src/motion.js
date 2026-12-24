@@ -9,7 +9,7 @@ class Spring { // damped spring: f in Hz, z = damping ratio (under 1 overshoots 
 export class Motion {
   constructor(spec) {
     this.up = spec.pose?.up ?? 0; this.dirt = spec.dirt || this.up > .9 && spec.type === 'SUPERMOTO' ? 1 : 0; this.race = this.up < .35 ? 1 : 0;
-    this.s = { hang: new Spring(1.55, .78), tuck: new Spring(1.25, .9), surge: new Spring(1.9, .45), heave: new Spring(2.5, .34), stand: new Spring(1.9, .72), leg: new Spring(1.7, .8), look: new Spring(2.2, .8), whee: new Spring(1.8, .7) };
+    this.s = { hang: new Spring(2, .95), tuck: new Spring(1.1, 1), surge: new Spring(1.5, .8), heave: new Spring(2.3, .6), stand: new Spring(1.8, .85), leg: new Spring(1.5, .95), look: new Spring(1.8, 1), whee: new Spring(1.6, .9) };
     this.cf = new Spring(2.5, .42); this.cr = new Spring(2.2, .45); this.side = 1; this.t = Math.random() * 60; this.reset();
   }
   reset() { this.ax = this.lr = this.vy = this.wob = this.fall = this.kick = this.w0 = 0; this.p = null; for (const k in this.s) this.s[k].x = this.s[k].v = 0; this.cf.x = this.cf.v = this.cr.x = this.cr.v = 0; }
@@ -28,7 +28,7 @@ export class Motion {
     const tf = air ? -.035 : lerp(clamp(-g * .046, -.02, .052) + load, -.035, one) + nose * .02, tr = air ? -.035 : lerp(clamp(g * .034, -.03, .026) + load, -.035, nose) + one * .022;
     // braking and throttle under the rider's own weight
     const brake = clamp(-g, 0, 1.1), hard = this.race && v > 15 && brake > .55 && al < .3 && !air && Math.abs(w) < .06; if (hard && this.s.leg.x < .1) this.side = (s.steer || 0) * 6 + lean > .1 ? -1 : 1;
-    const T = { hang: clamp(lean + this.lr * .20, -1, 1) * (1 - one * .6), tuck: (s.tuck || 0) * (1 - .35 * brake), surge: clamp(g, -1.1, .9), heave: 0, stand: air ? 1 : Math.max(this.dirt * smooth(.25, .8, rough) * smooth(4, 9, v) * .75, nose * .25), leg: hard ? 1 : 0, look: clamp(lean * .8 + (s.steer || 0) * .9 + this.lr * .08, -1, 1), whee: w };
+    const T = { hang: clamp(s.shift === undefined ? lean + this.lr * .20 : lean * .45 + s.shift * .55, -1, 1) * (1 - one * .6), tuck: (s.tuck || 0) * (1 - .35 * brake), surge: clamp(g, -1.1, .9), heave: 0, stand: air ? 1 : Math.max(this.dirt * smooth(.25, .8, rough) * smooth(4, 9, v) * .75, nose * .25), leg: hard ? 1 : 0, look: clamp(lean * .8 + (s.steer || 0) * .9 + this.lr * .08, -1, 1), whee: w };
     const n = Math.max(1, Math.ceil(dt * 90)), h = dt / n; this.s.heave.v -= dv * .20; this.cf.v += dv > 0 ? Math.min(dv, 3) * .22 : dv * .05; this.cr.v += Math.max(0, dv) * .22;
     for (let i = 0; i < n; i++) { for (const k in T) this.s[k].step(T[k], h); this.cf.step(tf + b1, h); this.cr.step(tr + b2, h); for (const c of [this.cf, this.cr]) { if (c.x > .062) { c.x = .062; c.v = Math.min(0, c.v); } if (c.x < -.04) { c.x = -.04; c.v = Math.max(0, c.v); } } }
     const H = this.s.heave; if (H.x < -.10) { H.x = -.10; H.v = Math.max(0, H.v); } if (H.x > .07) { H.x = .07; H.v = Math.min(0, H.v); }
