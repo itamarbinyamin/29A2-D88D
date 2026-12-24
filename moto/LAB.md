@@ -41,3 +41,25 @@ UASTC (ASTC 4x4 on an iPhone, 1 byte a pixel) is used for normal maps, cut-out p
 | then Speed strip | 1361 MB | 186 MB | 166 MB | 64 MB |
 
 The price is a larger download: about 38 MB instead of 18 MB up to the first ride in the city.
+
+# Graphics upgrade
+
+Measured in a desktop browser on a software renderer. Only the comparison between the columns means something; none of this is iPhone performance.
+
+| | before | after |
+|---|---|---|
+| Draw calls, city / island | 477 / 238 | 504 / 288 |
+| Triangles, city / island | 2.26M / 1.37M | 2.29M / 1.46M |
+| Work for one frame, city / island / strip | 100% | 103% / 123% / 119% |
+| Textures, garage / city / island / strip | 188 / 381 / 199 / 186 MB | 191 / 398 / 219 / 209 MB |
+| Downloaded up to the first city ride | 38 MB | 45 MB |
+
+- `src/scatter.js`: rocks and plants, two levels of detail, fewer when the governor steps down.
+- `src/ridefx.js`: dust, stones, mud, ruts, spray, exhaust; `DIRT` in `src/detail.js` is the dirt that stays on the bike (gone after a visit to the garage).
+- `src/detail.js`: running chain, carbon weave, braided hoses, stitched seats, lettering.
+- `src/world.js`: cliffs, sand, road wear, concrete, two new times of day and a new sunset sky.
+- `src/strip.js`: cracked salt, paddock.
+- `src/garage.js`: look round the bike with one finger, closer with two, blurred background.
+
+Known weak spots: bikes of other riders still use the older light model; street trees and people in the city are unchanged; rocks on steep cliffs have no collision of their own.
+

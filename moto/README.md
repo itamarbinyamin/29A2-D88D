@@ -61,6 +61,7 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 - Motorbikes, cars and building fronts: made for this game in Blender. The bikes follow the proportions of real motorcycle classes, with invented names and no maker logos. Button pictures and mode cards are renders of the game's own models.
 - Rider and helmet: modelled for this game in Blender.
 - Ground, road, rock and leather textures, skies, boulder, the scanned trees behind both the near models and the far pictures, road cracks and the air conditioner: [Poly Haven](https://polyhaven.com), CC0.
+- Graphics upgrade (lab copy): rocks and cliffs `namaqualand_boulder_02`, `namaqualand_boulder_04`, `namaqualand_cliff_01`, `rock_moss_set_01`; plants `fern_02`, `celandine_01`; surfaces `rock_face_03`, `aerial_rocks_02`, `mud_cracked_dry_03`, `coast_sand_01`, `rocky_trail`; skies `qwantani_late_afternoon_puresky`, `belfast_sunset_puresky`, `kloofendal_overcast_puresky`: Poly Haven, CC0. Chains, bolts, hoses, lettering on the bikes, tents, containers, flags and cones: made for this game; every maker's name on them is invented.
 - Street furniture, roof tiles, building facade kits, plants and shop goods: Poly Haven, CC0. Shop lettering: Google Fonts (OFL).
 - `basis/`: Basis Universal transcoder from three.js, Apache 2.0.
 - Passers-by and the rider (bodies, clothes, hair): MakeHuman community data as packed in `ara3d-data`, CC0.

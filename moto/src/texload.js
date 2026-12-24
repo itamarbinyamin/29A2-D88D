@@ -11,7 +11,7 @@ const cache = new Map();
 export function texture(renderer, base, file, { srgb, rep, aniso }) {
   const key = [file, !!srgb, !!rep, aniso].join('|'); if (!ORIG && cache.has(key)) return cache.get(key); // the maps share what they have in common
   const name = file.replace(/\.\w+$/, ''), plain = () => new THREE.TextureLoader().loadAsync(base + file).then(t => { if (!ORIG && GREY.test(file)) t.format = THREE.RedFormat; return t; });
-  const p = (!ORIG && K.has(name) ? ktx(renderer, base).loadAsync(base + name + '.ktx2').catch(e => { console.warn('ktx2', file, e); return plain(); }) : plain()).then(t => { t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (t.isCompressedTexture) { t.magFilter = THREE.LinearFilter; t.minFilter = t.mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; } t.needsUpdate = true; return t; });
+  const p = (file.endsWith('.ktx2') || !ORIG && K.has(name) ? ktx(renderer, base).loadAsync(base + name + '.ktx2').catch(e => { if (file.endsWith('.ktx2')) throw e; console.warn('ktx2', file, e); return plain(); }) : plain()).then(t => { t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (t.isCompressedTexture) { t.magFilter = THREE.LinearFilter; t.minFilter = t.mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; } t.needsUpdate = true; return t; });
   cache.set(key, p); p.catch(() => cache.delete(key)); return p;
 }
 // every picture a scene shows (render targets left out: what was drawn into them cannot be loaded again)
