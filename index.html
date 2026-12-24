@@ -14,7 +14,7 @@
 //   github.io         tools/site.sh gives each version a folder of its own, and writes SITE.
 //   raw.githack.com   the older address; one commit is one version. It sends people on to the site.
 (() => {
-  const RELEASE = [5, '95bb8c6656881f24ef2bbce369223b9b3584b7fe'], SITE = ['v5/', 'a-bee8171d/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
+  const RELEASE = [6, '5a285f95d476ad8a1084cf3e8baed0b381bcdc91'], SITE = ['v6/', 'a-9eefc50a/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
   const from = (dir, manifest) => { document.querySelector('[rel=manifest]').href = manifest; document.head.appendChild(document.createElement('base')).href = dir; };
   const read = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => t.match(/RELEASE = \[(\d+), '([0-9a-f]{40})'\]/) || [0, 0, '']);
   const go = f => { if (!window.started) { f(); return new Promise(() => {}); } };          // never in the middle of a game
@@ -37,10 +37,12 @@
 
 <div id="hud" hidden>
   <header id="plates">
-    <div class="plate" id="p0"><b class="name"></b><span class="rest"></span><i class="time"></i><q class="say" hidden></q></div>
+    <div class="plate" id="p0"><span class="who"></span><b class="name"></b><span class="rest"></span><i class="time"></i><q class="say" hidden></q></div>
     <button id="bMenu" class="round" aria-label="תפריט"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
-    <div class="plate" id="p1"><b class="name"></b><span class="rest"></span><i class="time"></i><q class="say" hidden></q></div>
+    <div class="plate" id="p1"><span class="who"></span><b class="name"></b><span class="rest"></span><i class="time"></i><q class="say" hidden></q></div>
   </header>
+  <div id="solo" hidden><button id="undo">מכה חוזרת</button><button id="rerack">סידור מחדש</button></div>
+  <div id="coach" hidden><small id="coachN"></small><p id="coachT"></p><button id="coachSkip">לדלג</button></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="tray" aria-label="הכדורים שנכנסו"></div>
   <div id="power" aria-label="עוצמה" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fill"></div><div class="stick"></div><output></output></div>
@@ -56,15 +58,61 @@
 <div id="spin" class="veil" hidden><div class="spinbox"><h2>איפה המקל פוגע</h2><div class="bigball"><i></i></div><div class="row"><button id="spinReset" class="quiet">איפוס למרכז</button><button id="spinOk">סגירה</button></div></div></div>
 <div id="says" class="veil clear" hidden><div class="says"></div></div>
 
+<div id="news" role="status" aria-live="polite"></div>
 <main id="menu">
   <section id="sLoad" class="sheet"><h1>ביליארד</h1><div class="bar"><i id="barFill"></i></div><p id="loadText">מדליקים את האורות באולם</p></section>
 
+  <header id="topbar" hidden><button id="chip" aria-label="הפרופיל שלי"></button><button id="purse" aria-label="המטבעות שלי, לחנות"></button></header>
+
   <section id="sHome" class="sheet" hidden>
     <h1>ביליארד</h1>
+    <button id="goTutorial" class="line" hidden><span>פעם ראשונה כאן? הדרכה של דקה</span><span class="money">+100</span></button>
+    <button id="giftBtn" class="line" hidden></button>
     <button id="goFriends" class="big">משחק עם חברים</button>
-    <button id="goAi" class="second">נגד המחשב</button>
-    <button id="goLocal" class="second">על טלפון אחד</button>
+    <div class="row"><button id="goCareer" class="second two"></button><button id="goAi" class="second two"><b>נגד המחשב</b><small>שלוש רמות</small></button></div>
+    <div class="row"><button id="goPractice" class="second two"></button><button id="goLocal" class="second two"><b>על טלפון אחד</b><small>שניים או ארבעה</small></button></div>
+    <nav id="nav"><button id="goShop">חנות</button><button id="goGoals">אתגרים</button><button id="goMe">פרופיל</button><button id="goSet">הגדרות</button></nav>
+    <aside id="adHome" class="ad" hidden></aside>
   </section>
+
+  <section id="sShop" class="sheet" hidden>
+    <div id="tabs" class="scroll" role="toolbar" aria-label="סוגי פריטים"></div>
+    <div id="goods" class="scroll"></div>
+    <div id="detail"></div><div id="act"></div>
+    <button class="back quiet">חזרה</button>
+  </section>
+
+  <section id="sGoals" class="sheet long" hidden><h2>אתגרים והישגים</h2><div id="goalBox"></div><button class="back quiet">חזרה</button></section>
+
+  <section id="sMe" class="sheet long" hidden>
+    <h2>הפרופיל שלי</h2><div id="meTop"></div>
+    <label for="myName">השם שלך</label><input id="myName" maxlength="14" autocomplete="nickname" enterkeyhint="done">
+    <h3>במספרים</h3><div id="stats"></div><button class="back quiet">חזרה</button>
+  </section>
+
+  <section id="sSet" class="sheet long" hidden>
+    <h2>הגדרות</h2>
+    <label for="setVol">עוצמת הצלילים</label><input id="setVol" type="range" min="0" max="100">
+    <label for="setSens">מהירות הכיוון בגרירה</label><input id="setSens" type="range" min="40" max="200">
+    <span class="lab">איכות התמונה</span><div id="setQuality" class="row pickone"><button data-q="low">חיסכון</button><button data-q="auto">אוטומטי</button><button data-q="high">מרבית</button></div>
+    <label class="check"><span>רטט</span><input id="set-buzz" type="checkbox"></label>
+    <label class="check"><span>קווים קצרים אחרי הפגיעה</span><input id="set-lines" type="checkbox"></label>
+    <label class="check"><span>מקל העוצמה בצד שמאל</span><input id="set-lefty" type="checkbox"></label>
+    <a href="privacy.html" target="_blank" rel="noopener" class="plain">פרטיות</a>
+    <button id="wipe" class="quiet">מחיקת כל ההתקדמות</button><button class="back second">סיום</button>
+  </section>
+
+  <section id="sCareer" class="sheet" hidden>
+    <div id="stages" class="scroll"></div><div id="rival"></div>
+    <button id="careerGo" class="big"></button><button class="back quiet">חזרה</button>
+  </section>
+
+  <section id="sPractice" class="sheet long" hidden>
+    <h2>אימון</h2><div class="row"><button id="freePlay" class="big">אימון חופשי</button><button id="again2" class="second">הדרכה</button></div>
+    <h3>תרגילים</h3><div id="drills"></div><button class="back quiet">חזרה</button>
+  </section>
+
+  <section id="sDrill" class="sheet" hidden><h1 id="drillT"></h1><div id="drillS"></div><p id="drillP"></p><div id="drillAd"></div><button id="drillNext" class="big"></button><button id="drillAgain" class="second">שוב</button><button id="drillList" class="quiet">לכל התרגילים</button></section>
 
   <section id="sAi" class="sheet" hidden><h2>רמת היריב</h2><button data-l="easy" class="second">קל</button><button data-l="medium" class="second">בינוני</button><button data-l="hard" class="second">קשה</button><button class="back quiet">חזרה</button></section>
 
@@ -95,7 +143,7 @@
     <button id="leaveLobby" class="quiet">יציאה מהחדר</button>
   </section>
 
-  <section id="sOver" class="sheet" hidden><h1 id="overT"></h1><p id="overP"></p><button id="again" class="big">עוד משחק</button><button id="overRoom" class="second" hidden>חזרה לחדר</button><button id="overHome" class="quiet">לתפריט</button></section>
+  <section id="sOver" class="sheet" hidden><h1 id="overT"></h1><p id="overP"></p><div id="overStars" hidden></div><div id="gains"></div><div id="overAd"></div><button id="again" class="big">עוד משחק</button><button id="overMap" class="second" hidden>למפת המסע</button><button id="overRoom" class="second" hidden>חזרה לחדר</button><button id="overHome" class="quiet">לתפריט</button></section>
 
   <section id="sPause" class="sheet" hidden><h2>הפסקה</h2><button id="resume" class="big">חזרה למשחק</button><button id="sndBtn" class="second"></button><button id="rulesBtn" class="second">חוקי המשחק</button><button id="quit" class="quiet">יציאה מהמשחק</button></section>
 
