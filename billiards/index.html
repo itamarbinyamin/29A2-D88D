@@ -27,7 +27,7 @@
     const files = performance.getEntriesByType('resource').map(r => r.name).filter(n => n.startsWith(location.origin) && /\.(js|css)$/.test(n)), wait = ms => new Promise(ok => setTimeout(ok, ms));
     wait(1000 + 1000 * tries).then(() => Promise.race([Promise.all(files.map(f => fetch(f, { cache: 'reload' }).catch(() => {}))), wait(15000)])).then(() => { if (!window.__pool) location.reload(); });
   };
-  addEventListener('error', e => { if (e.target?.type === 'module' || e.target?.rel === 'stylesheet') again(); }, true); setTimeout(again, 30000);
+  addEventListener('error', e => { const t = e.target; if (t?.type === 'module') again(); if (t?.rel === 'stylesheet') setTimeout(() => { t.href = t.href.split('?')[0] + '?' + Date.now(); }, 1500); }, true); setTimeout(again, 30000);
   if (SITE[0]) {
     const root = new URL('./', location.href).href; window.playLink = root; window.assetsAt = root + SITE[1];
     window.newest = read(root + 'index.html').then(([, n]) => { if (+n > RELEASE[0] && sessionStorage.getItem('pool-moved') !== n) { sessionStorage.setItem('pool-moved', n); return go(() => location.reload()); } }).catch(() => {});
