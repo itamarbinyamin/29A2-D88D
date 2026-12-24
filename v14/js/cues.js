@@ -1,6 +1,7 @@
 // The cues. One turned shape, and for each cue a skin that is painted here: its colours, and beside them how rough and
 // how metallic every spot is. The wood is the scanned maple and mahogany of the table. Tip at 0, butt end at LENGTH.
 import * as T from '../vendor/three.js';
+import { decode, partsOf } from './design.js';
 
 export const LENGTH = 1.45;
 const S = { tip: 0.010, ferrule: 0.032, shaft: 0.730, collar: 0.760, fore: 1.060, wrap: 1.300, sleeve: 1.420 };
@@ -134,7 +135,40 @@ const SKINS = {
   },
 };
 
-function paint(id, images, k) { const p = new Painter(images, k); p.band(0, LENGTH, '#111', 0.4); SKINS[id](p); return p; }
+// ---- a cue that a player designed ----------------------------------------------------
+
+const tone = (hex, k) => '#' + [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(k < 1 ? v * k : v + (255 - v) * (k - 1)).toString(16).padStart(2, '0'); }).join('');
+const heart = g => { g.beginPath(); g.moveTo(0, 0.95); g.bezierCurveTo(-1.5, -0.15, -0.75, -1.25, 0, -0.45); g.bezierCurveTo(0.75, -1.25, 1.5, -0.15, 0, 0.95); g.fill(); }, bolt = poly([0.25, -1], [-0.6, 0.15], [-0.08, 0.15], [-0.28, 1], [0.62, -0.22], [0.08, -0.22]);
+const SIGNS = { star: star(), disc, heart, diamond, moon: g => { g.beginPath(); g.arc(0.1, 0, 0.95, 0.75, 5.53); g.bezierCurveTo(0.05, -0.55, 0.05, 0.55, 0.79, 0.65); g.fill(); }, bolt, crown }, METALS = { steel: STEEL, black: BLACK, copper: COPPER, silver: SILVER, gold: GOLD };
+
+function own(p, d) {
+  const C = d.color, dark = tone(C, 0.45), pale = tone(C, 1.45), M = METALS[d.metal], edge = d.metal === 'black' ? IVORY : M;
+  const ground = (a, b) => ({ mahogany: () => p.wood(a, b, 'sapele', '#c08a62', { rough: 0.2 }), walnut: () => p.wood(a, b, 'sapele', '#7a6a58', { at: 0.4, rough: 0.2 }), maple: () => p.wood(a, b, 'maple', '#ffe9c4', { at: 0.7, rough: 0.2 }), ebony: () => p.band(a, b, '#120e0d', 0.14), rose: () => p.wood(a, b, 'sapele', '#b2452f', { at: 0.15, rough: 0.14 }), carbon: () => p.carbon(a, b, 0.12),
+    pearl: () => p.swirl(a, b, '#d9d6d2', [['#f6f3ee', 26, 0.02, 0.6], ['#b9bcc8', 20, 0.012, 0.4], ['#efd9dc', 14, 0.012, 0.4]], 0.08) })[d.base]();
+  nose(p, d.color === '#ece6d8' ? '#2f5f9e' : C, IVORY);
+  ({ light: () => p.wood(S.ferrule, S.shaft, 'maple', '#fff6e2', { light: 0.08 }), honey: () => p.wood(S.ferrule, S.shaft, 'maple', '#dba765'), smoked: () => p.wood(S.ferrule, S.shaft, 'maple', '#8a6a4e', { at: 0.5 }), black: () => p.band(S.ferrule, S.shaft, '#151517', 0.18), white: () => p.band(S.ferrule, S.shaft, '#ebe6da', 0.18) })[d.shaft]();
+  ground(S.collar, S.sleeve); const fields = [[S.collar, S.fore], [S.wrap, S.sleeve]];
+  for (const [a, b] of fields) {
+    const h = b - a, big = h > 0.2, r = big ? 0.0117 : 0.014, round = 2 * Math.PI * r;
+    if (d.pattern === 'plain') for (const y of [a + 0.012, b - 0.020]) p.band(y, y + 0.008, C, 0.16);
+    if (d.pattern === 'points') { const top = big ? a + 0.04 : a + 0.014; p.points(top, b, 5, edge[0], { rough: edge[1], metal: edge[2], wide: 0.96 }); p.points(top + h * 0.05, b, 5, C, { wide: 0.82, rough: 0.14 }); if (big) p.points(top + h * 0.38, b, 5, dark, { wide: 0.50, rough: 0.14 }); }
+    if (d.pattern === 'stripes') for (let y = a + 0.012, i = 0; y < b - 0.012; y += 0.020, i++) { p.band(y, y + 0.009, C, 0.14); p.band(y + 0.0102, y + 0.0116, ...edge); }
+    if (d.pattern === 'diamonds') for (let y = a + 0.022, i = 0; y < b - 0.012; y += 0.030, i++) around(4, x => { p.sign(x + (i % 2) / 8, y, 27, diamond, ...edge, r); p.sign(x + (i % 2) / 8, y, 23, diamond, C, 0.14, 0, r); });
+    if (d.pattern === 'spiral') { const turns = h / 0.075, slant = (w, off, color, rough, metal) => p.both(g => { for (let k = -Math.ceil(turns) - 1; k < 3; k++) for (const s of [0, 0.5]) { g.beginPath(); g.moveTo(k + s + off, a); g.lineTo(k + s + off + w, a); g.lineTo(k + s + off + w + turns, b); g.lineTo(k + s + off + turns, b); g.closePath(); g.fill(); } }, color, rough, metal); slant(0.25, 0, ...edge); slant(0.21, 0.02, C, 0.14, 0); }
+    if (d.pattern === 'checker') { const n = 8, cell = round / n; for (let y = a, j = 0; y < b; y += cell, j++) for (let i = j % 2; i < n; i += 2) p.both(g => g.fillRect(i / n, y, 1 / n, Math.min(cell, b - y)), C, 0.14); }
+    // These two are inlaid between rings, so that the wood around them still shows.
+    const from = a + (big ? 0.052 : 0.022), to = b - (big ? 0.040 : 0.018), inlay = () => { for (const y of [from - 0.002, to]) p.band(y, y + 0.002, ...edge); };
+    if (d.pattern === 'marble') { p.swirl(from, to, C, [[dark, 24, 0.020, 0.7], [pale, 20, 0.009, 0.5], [tone(C, 1.8), 16, 0.0022, 0.85]], 0.09); inlay(); }
+    if (d.pattern === 'flames') { for (const [k, c, shift] of [[0.98, dark, 0.5], [0.90, C, 0], [0.62, pale, 0], [0.34, '#fff0b8', 0]]) p.points(b - h * k * 0.94, b, 4, c, { round: true, wide: 0.75 + 0.55 * k, shift, rough: 0.12 }); }
+    if (d.pattern === 'bolts') around(3, (x, i) => { for (let y = a + (big ? 0.045 : 0.034); y < b - 0.02; y += 0.075) { const at = x + (Math.round((y - a) / 0.075) % 2) / 6; p.sign(at, y, 60, bolt, ...edge, r); p.sign(at, y, 50, bolt, C, 0.12, 0, r); } });
+    if (d.pattern === 'galaxy') { p.swirl(from, to, tone(C, 0.22), [[dark, 26, 0.034, 0.55], [C, 16, 0.016, 0.35], [pale, 10, 0.006, 0.25]], 0.08); p.specks(from, to, big ? 300 : 110, '#ffffff', 0.32, 0.9); for (let i = 0; i < (big ? 14 : 5); i++) p.sign(p.rnd(), from + 0.006 + p.rnd() * (to - from - 0.012), 3 + p.rnd() * 6, star(4, 0.28), ...edge, r); inlay(); }
+  }
+  ({ rubber: () => { p.band(S.fore, S.wrap, '#141212', 0.6); }, linen: () => p.linen(S.fore, S.wrap, '#e9e0cd', '#6b4a30'), none: () => ground(S.fore, S.wrap), tint: () => p.linen(S.fore, S.wrap, tone(C, 0.8), C === '#ece6d8' ? '#8d8778' : pale), brown: () => p.leather(S.fore, S.wrap, '#7c3d28', '#e8d2a6'), dark: () => p.leather(S.fore, S.wrap, '#2a2422', edge[0]) })[d.wrap]();
+  if (d.sign !== 'none') around(3, x => { p.sign(x, 1.36, 27, disc, ...edge, 0.014); p.sign(x, 1.36, 24, disc, '#140e0b', 0.2, 0, 0.014); p.sign(x, 1.36, d.sign === 'disc' ? 13 : 16, SIGNS[d.sign], ...(d.sign === 'heart' || d.sign === 'disc' ? [C === '#17171a' ? edge[0] : C, 0.14, 0] : edge), 0.014); });
+  joint(p, M, d.metal === 'black' ? BLACK : [C, 0.14, 0]); ends(p, M);
+}
+
+function paint(id, images, k) { const p = new Painter(images, k); p.band(0, LENGTH, '#111', 0.4); if (decode(id)) own(p, partsOf(id)); else SKINS[id](p); return p; }
 
 // The cue as a mesh. images: the scans; dress: what the scene adds to every lit surface.
 export function makeCue(id, images, env, dress, sharp = 8) {
@@ -143,8 +177,9 @@ export function makeCue(id, images, env, dress, sharp = 8) {
 }
 
 // A small picture of the butt for the shop, drawn into canvas cv: thicker than life, or nothing would be seen of it.
-export function cuePicture(cv, id, images) {
-  const p = paint(id, images, 0.375), g = cv.getContext('2d'), w = cv.width, h = cv.height, from = 0.70, to = LENGTH, len = Math.hypot(w, h) * 0.98, fat = Math.min(w, h) * 0.17; g.clearRect(0, 0, w, h); g.save(); g.translate(w / 2, h / 2); g.rotate(-Math.atan2(h, w) + Math.PI / 2 + Math.PI);
+// from, to: which piece of the cue, in metres from the tip.
+export function cuePicture(cv, id, images, from = 0.70, to = LENGTH) {
+  const p = paint(id, images, to - from < 0.4 ? 0.7 : 0.375), g = cv.getContext('2d'), w = cv.width, h = cv.height, len = Math.hypot(w, h) * 0.98, fat = Math.min(w, h) * 0.17; g.clearRect(0, 0, w, h); g.save(); g.translate(w / 2, h / 2); g.rotate(-Math.atan2(h, w) + Math.PI / 2 + Math.PI);
   const y0 = from / LENGTH * p.H, y1 = to / LENGTH * p.H, N = 24; for (let i = 0; i < N; i++) { const a = -Math.PI / 2 + i / N * Math.PI, b = a + Math.PI / N, x0 = Math.sin(a) * fat, x1 = Math.sin(b) * fat; g.drawImage(p.c.canvas, (0.25 + i / N * 0.5) * p.W, y0, p.W * 0.5 / N, y1 - y0, x0, -len / 2, x1 - x0 + 0.6, len); }
   const s = g.createLinearGradient(-fat, 0, fat, 0); for (const [t, c] of [[0, 'rgba(0,0,0,.72)'], [0.22, 'rgba(0,0,0,.12)'], [0.34, 'rgba(255,255,255,.42)'], [0.42, 'rgba(255,255,255,.05)'], [0.72, 'rgba(0,0,0,.25)'], [1, 'rgba(0,0,0,.78)']]) s.addColorStop(t, c); g.fillStyle = s; g.fillRect(-fat, -len / 2, fat * 2 + 0.6, len); g.restore();
 }
