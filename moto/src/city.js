@@ -94,8 +94,8 @@ export class City {
   }
   _loops() { // every loop only turns right around its own set of blocks, so streams never cross
     const R = mulberry(17), used = new Set(), key = (i, j) => i * 10 + j; this.loops = []; const sizes = [[2, 2], [2, 1], [1, 2], [1, 1]];
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { if (used.has(key(i, j))) continue; const S = sizes.slice().sort(() => R() - .6); for (const [w, h] of S.concat([[1, 1]])) { let ok = i + w <= NX && j + h <= NZ; for (let a = 0; a < w && ok; a++) for (let b = 0; b < h; b++) if (used.has(key(i + a, j + b))) ok = false; if (!ok) continue; for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) used.add(key(i + a, j + b)); const o = 5.4, l = new Loop(X0 + i * BX + o, Z0 + j * BZ + o, X0 + (i + w) * BX - o, Z0 + (j + h) * BZ - o, 6.5, 12.5, 5.2); l.n = Math.max(1, Math.round(l.T / 22)); this.loops.push(l); break; } }
-    const r = RING, a = new Loop(-r.x - 6, -r.z - 6, r.x + 6, r.z + 6, r.r + 6, 21, 19, true), b = new Loop(-r.x + 6, -r.z + 6, r.x - 6, r.z - 6, r.r - 6, 21, 18); a.n = 13; b.n = 13; a.ring = b.ring = 1; this.loops.push(a, b); // right-hand traffic both ways
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { if (used.has(key(i, j))) continue; const S = sizes.slice().sort(() => R() - .6); for (const [w, h] of S.concat([[1, 1]])) { let ok = i + w <= NX && j + h <= NZ; for (let a = 0; a < w && ok; a++) for (let b = 0; b < h; b++) if (used.has(key(i + a, j + b))) ok = false; if (!ok) continue; for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) used.add(key(i + a, j + b)); const o = 5.4, l = new Loop(X0 + i * BX + o, Z0 + j * BZ + o, X0 + (i + w) * BX - o, Z0 + (j + h) * BZ - o, 6.5, 12.5, 5.2); l.n = Math.max(1, Math.round(l.T / 14)); this.loops.push(l); break; } }
+    const r = RING, a = new Loop(-r.x - 6, -r.z - 6, r.x + 6, r.z + 6, r.r + 6, 21, 19, true), b = new Loop(-r.x + 6, -r.z + 6, r.x - 6, r.z - 6, r.r - 6, 21, 18); a.n = 20; b.n = 20; a.ring = b.ring = 1; this.loops.push(a, b); // right-hand traffic both ways
   }
 
   // --- geometry queries ---

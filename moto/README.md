@@ -45,6 +45,7 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 - `physics.js`: motorcycle dynamics, crashes and computer riders
 - `bike.js`: bike and rider models, rider posing
 - `governor.js`: keeps full quality unless the phone really is too slow (a battery-saver 30 fps limit does not count)
+- `assets/gi_*.webp`: light bounced round the town, worked out ahead from the building layout in `city.js` (bake again if the layout or the sun changes)
 - `people.js`: the crowd on the pavements, placed by the shared clock
 - `nature.js`: scanned trees near the camera, blades of grass that travel with it
 - `motion.js`: suspension at each wheel and the spring-driven rider body, worked out from the bike's motion so friends and rivals move the same way
