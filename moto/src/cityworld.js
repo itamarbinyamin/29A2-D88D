@@ -6,7 +6,7 @@ import { ORIG } from './texload.js';
 import { BX, BZ, NX, NZ, HALF, SIDE, X0, Z0, X1, Z1, RING, NS, EW, PY, ringD } from './city.js';
 import { tree, palm, floraMat } from './flora.js';
 import { PUD } from './fx.js';
-import { loadNature, Scatter } from './scatter.js';
+import { loadNature, Scatter, KIT } from './scatter.js';
 import { loadTrees, Lawn, BLADE } from './nature.js';
 import { loadPeople, Crowd } from './people.js';
 import { fbm } from './track.js';
@@ -320,6 +320,8 @@ export class CityWorld extends World {
     if (this.q.low) return; const N = await loadNature(load, (f, a, r) => this.tex(f, a, r)), R = mulberry(77), l = [], C = this.city, g = this.lawnAt, L = {};
     for (const b of C.blocks || []) { if (b.type !== 'P') continue; for (let i = 0; i < 95; i++) { const x0 = b.x0 + R() * (b.x1 - b.x0), z0 = b.z0 + R() * (b.z1 - b.z0), f = R() < .3; for (let j = 0; j < (f ? 3 : 6); j++) { const x = x0 + (R() - .5) * 2, z = z0 + (R() - .5) * 2, q = g(x, z); if (q) l.push({ x, y: q.y - .02, z, r: R() * 6.3, s: f ? .8 + R() * .7 : .8 + R() * .6, k: f ? 9 + Math.floor(R() * 4) : 13 + Math.floor(R() * 3), sh: .85 + R() * .4 }); } } }
     for (let i = 0; i < 9000; i++) { const a = R() * 6.283, d0 = 14 + R() ** 1.7 * 230, c = Math.cos(a), s = Math.sin(a); let lo = 100, hi = 3000; for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (ringD(c * m, s * m) < d0) lo = m; else hi = m; } const x = c * lo, z = s * lo, q = g(x, z); if (d0 > 26 && R() < .30) { C.locate(x, z, 0, L); if (z > RING.z + 30 || L.ad < HALF + 6 || L.bd < HALF + 6) continue; const y = C.base(x, z); if (y < 0) continue; const sc = .5 + R() * R() * (d0 > 60 ? 5 : 1.8), st = Math.abs(C.base(x + 2, z) - y) + Math.abs(C.base(x, z + 2) - y); if (st < 1 && R() < .7) continue; l.push({ x, y: y - sc * .4, z, r: R() * 6.3, rx: (R() - .5) * .5, s: sc, k: [0, 1, 2, 2, 5, 6][Math.floor(R() * 6)], sh: .75 + R() * .3 }); } else if (q) { const f = R() < .6; l.push({ x, y: q.y - .02, z, r: R() * 6.3, s: .9 + R() * .8, k: f ? 9 + Math.floor(R() * 4) : 13 + Math.floor(R() * 3), sh: .85 + R() * .4 }); } }
+    // cast iron covers in the lanes, flush with the road
+    for (const b of C.blocks || []) for (let i = 0; i < 2; i++) { const x = b.x0 + 6 + R() * (b.x1 - b.x0 - 12), z = b.z0 - HALF + (R() < .5 ? 2.1 : -2.1) + (R() - .5) * .8; if (Math.abs(ringD(x, z)) < 12 || z < Z0 + 2) continue; l.push({ x, y: C.base(x, z) - .058, z, r: R() * 6.3, s: 1.15, k: KIT.hole, sh: .8 + R() * .3 }); }
     this.scatter = new Scatter(this.scene, N, l, { top: [.13, .17, .06], topK: .5, wind: this.time, low: false }); this.natureTex = N;
   }
   update(focus, dt, cam) { super.update(focus, dt, cam); { const c = this.farU.cld.value; c.x = this.time.value * .0045; c.y = this.time.value * .0021; }  this.amber.color.setScalar(1).multiply(AMB).multiplyScalar(this.time.value % 1.1 < .55 ? (this.night.value ? 6 : 3) : .12); }
