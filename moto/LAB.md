@@ -63,3 +63,29 @@ Measured in a desktop browser on a software renderer. Only the comparison betwee
 
 Known weak spots: bikes of other riders still use the older light model; street trees and people in the city are unchanged; rocks on steep cliffs have no collision of their own.
 
+# Visual overhaul
+
+What made the last version still look like a browser game, worst first: flat light with little contrast; a bright red rider in the middle of the picture; neon colours; a high, distant camera; a cluttered garage; paint with nothing worth reflecting; plain sea; glowing green trees; no air in the distance; paper-white headlights.
+
+- `src/main.js`: film-like tone curve (AgX based) and grading, air between near and far, lower camera with a longer lens that widens with speed, hot air over the road, glow only from real lights.
+- `src/fx.js`: contact shadows, deeper ambient occlusion.
+- `src/world.js`: sun, sky and haze set again for all six times of day; sea with depth, swell and surf; calmer foliage colours.
+- `src/showroom.js` (new): the showroom, photographed once for the reflections in the paint. The first garage is still there: `?oldgarage`.
+- `src/strip.js`: grandstands with a crowd, sponsor boards, timing tower, kerbs.
+- `src/bike.js`, `src/detail.js`, `src/art.js`, `src/bikes.js`: LED and reflector headlights, cleaner metal, new factory colours and liveries. The rider starts in leather, jeans and a helmet; hoodie and shorts remain under CHARACTER.
+- `b_superbike.glb`, `b_sport.glb`: new air vents in the fairing.
+
+Fixed: bodywork with matte paint was not drawn at all in the previous lab version (Trekko 1200, Barrok Midnight).
+
+Compared with the previous lab version, same desktop machine and software renderer (not iPhone performance):
+
+| | previous | now |
+|---|---|---|
+| Work for one frame, city / island / strip | 100% | 102% / 89% / 105% |
+| Draw calls, city / island | 504 / 288 | 487 / 267 |
+| Triangles, city / island | 2.29M / 1.46M | 2.28M / 1.39M |
+| Textures, garage / city / island / strip | 191 / 398 / 219 / 209 MB | 95 / 436 / 256 / 264 MB |
+| Downloaded up to the first city ride | 45 MB | 32 MB |
+
+Known limits: no frame rate from a real iPhone yet; shop fronts, passers-by and street trees are the same models as before in better light; other riders use the light bike model; grandstands and boards on the salt cannot be bumped into; Low quality has no film grading, reflections or depth of field.
+
