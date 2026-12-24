@@ -1,7 +1,7 @@
 // The "phones" of the room tests: pages of one browser, and what the tests ask them.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(process.env.PW || import.meta.url)('playwright');
-export const CLAUDE = process.argv.includes('--claude'), RELAY = process.argv.includes('--relay'), URL0 = 'http://localhost:8123/index.html' + (CLAUDE ? '' : RELAY ? '?peer=off&relay=ws://localhost:9101,ws://localhost:9102' : '?peer=localhost:9000');
+export const CLAUDE = process.argv.includes('--claude'), RELAY = process.argv.includes('--relay'), URL0 = (process.env.GAME || 'http://localhost:8123/index.html') + (CLAUDE ? '' : RELAY ? '?peer=off&relay=ws://localhost:9101,ws://localhost:9102' : '?peer=localhost:9000');
 // A stand-in for Claude's room capability, over BroadcastChannel.
 const MOCK = `(() => {
   const mk = name => { const ch = new BroadcastChannel('r-' + name), peer = Math.random().toString(36).slice(2), all = new Map(); let mine = {}, subs = [], snap = [];

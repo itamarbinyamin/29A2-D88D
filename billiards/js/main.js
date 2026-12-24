@@ -14,7 +14,7 @@ const FOULS = { scratch: 'הלבן נכנס, עבירה', nohit: 'לא פגעו 
 const GROUP = { solid: 'מלאים', stripe: 'פסים' };
 const SAYS = ['יפה!', 'איזה מזל', 'אופס', 'תורך', 'לאט לאט', 'עוד משחק?', '👏', '😂', '😱'];
 
-const view = new View($('view')), table = new Table(), tray = new Tray($('tray'), v => snd.click(0.25 + v * 0.05, -0.6));
+const view = new View($('view'), window.assetsAt), table = new Table(), tray = new Tray($('tray'), v => snd.click(0.25 + v * 0.05, -0.6));
 const S = { mode: 'menu', seats: [], game: null, phase: 'menu', n: 0, aim: { dx: 1, dy: 0, side: 0, vert: 0, power: 0 }, inbox: [], cam: 'aim', level: 'medium', patience: 45000 };          // patience: how long a place is kept for a player whose line is down
 let net = null, me = myId(), roster = [], room = { live: false, seats: [], duo: false, how: 0 };
 
@@ -388,7 +388,7 @@ function sendAim(force) { const now = performance.now(); if (!net || (!force && 
 function say(from, k) { const i = room.seats.indexOf(from), text = SAYS[k]; if (!text) return; if (i < 0) { toast(`${roster.find(p => p.id === from)?.name || ''}: ${text}`); return; } const q = $('p' + i % 2).querySelector('.say'); q.textContent = duo() ? `${S.seats[i].name}: ${text}` : text; q.hidden = false; clearTimeout(q.t); q.t = setTimeout(() => q.hidden = true, 2600); }
 
 $('mk').onclick = () => host(); $('joinForm').onsubmit = e => { e.preventDefault(); join($('code').value); }; $('startBtn').onclick = nextMatch; $('leaveLobby').onclick = toMenu;
-const invite = () => ({ url: (location.hostname === 'raw.githack.com' ? window.playLink : location.href.split('#')[0]) + '#' + net.code, text: `בוא/י לשחק איתי ביליארד. הקוד: ${net.code}` });
+const invite = () => ({ url: (/(^|\.)(github\.io|githack\.com)$/.test(location.hostname) ? window.playLink : location.href.split('#')[0]) + '#' + net.code, text: `בוא/י לשחק איתי ביליארד. הקוד: ${net.code}` });
 const copy = async () => { const v = invite(); try { await navigator.clipboard.writeText(`${v.text}\n${v.url}`); toastLobby('ההזמנה הועתקה.'); } catch { toastLobby(v.url); } };
 const toastLobby = t => $('lobbyMsg').textContent = t;
 $('copyBtn').onclick = copy; $('shareBtn').onclick = async () => { const v = invite(); if (navigator.share) { try { await navigator.share({ title: 'ביליארד', ...v }); } catch { /* closed */ } } else copy(); };
