@@ -58,12 +58,4 @@ Test switches: `?nop2p` (relay only), `?norelay` (direct only), `?mqtt=ws://host
 
 ## Assets
 
-- Motorbikes, cars and building fronts: made for this game in Blender. The bikes follow the proportions of real motorcycle classes, with invented names and no maker logos. Button pictures and mode cards are renders of the game's own models.
-- Rider and helmet: modelled for this game in Blender.
-- Ground, road, rock and leather textures, skies, boulder, the scanned trees behind both the near models and the far pictures, road cracks and the air conditioner: [Poly Haven](https://polyhaven.com), CC0.
-- Graphics upgrade (lab copy): rocks and cliffs `namaqualand_boulder_02`, `namaqualand_boulder_04`, `namaqualand_cliff_01`, `rock_moss_set_01`; plants `fern_02`, `celandine_01`; surfaces `rock_face_03`, `aerial_rocks_02`, `mud_cracked_dry_03`, `coast_sand_01`, `rocky_trail`, `smooth_concrete_floor` (showroom floor); skies `qwantani_late_afternoon_puresky`, `belfast_sunset_puresky`, `kloofendal_overcast_puresky`: Poly Haven, CC0. Chains, bolts, hoses, lettering on the bikes, tents, containers, flags, cones, grandstands and the showroom: made for this game; every maker's name on them is invented.
-- Street furniture, roof tiles, building facade kits, plants and shop goods: Poly Haven, CC0. Shop lettering: Google Fonts (OFL).
-- `basis/`: Basis Universal transcoder from three.js, Apache 2.0.
-- Passers-by and the rider (bodies, clothes, hair): MakeHuman community data as packed in `ara3d-data`, CC0.
-- Street rider: body, clothes and shoes from MakeHuman, CC0.
-- Fonts: Rubik, Squada One and Michroma, SIL Open Font License 1.1. Libraries: three.js, PeerJS and MQTT.js, MIT.
+The full list, with every source page, author, licence and size, is in [ASSETS.md](ASSETS.md). In short: motorcycles, helmets, jacket and boots are Sketchfab models under CC BY 4.0 (credited in the game under Settings, Credits), the passers-by are Microsoft Rocketbox (MIT), scenery and skies are Poly Haven (CC0), the rider's body is MakeHuman (CC0). Cars, buildings, tracks, signs and liveries were made for this game, and every maker's name on them is invented.
