@@ -7,18 +7,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#120a07">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="v9/icon.png"><link rel="apple-touch-icon" href="v9/icon.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="v11/icon.png"><link rel="apple-touch-icon" href="v11/icon.png">
 <script>
 // Every file must come from the same version: a mix of old and new ones breaks the game. So on the web all files are
 // loaded from one place that never changes, and while it loads the page looks for a newer version and moves to it.
 //   github.io         tools/site.sh gives each version a folder of its own, and writes SITE and the addresses below.
 //   raw.githack.com   the older address; one commit is one version. It sends people on to the site.
 (() => {
-  const RELEASE = [9, '21a1babe4d43d477ac9a900f6948fdf1e52aa62c'], SITE = ['v9/', 'a-9eefc50a/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
+  const RELEASE = [11, '6dbb90c985ff448d13b649f8f9c34ca44cb18c67'], SITE = ['v11/', 'a-9eefc50a/'], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
   const from = (dir, manifest) => { document.querySelector('[rel=manifest]').href = manifest; document.head.appendChild(document.createElement('base')).href = dir; };
   const read = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => t.match(/RELEASE = \[(\d+), '([0-9a-f]{40})'\]/) || [0, 0, '']);
   const go = f => { if (!window.started) { f(); return new Promise(() => {}); } };          // never in the middle of a game
   window.playLink = HOME;
+  // A file that is missing for a moment, or never answers, would leave the page loading for ever. So ask again for what
+  // was asked, past the browser's cache, and open the page anew. A few times, and never once the game is up.
+  let tries = 0, busy = false; try { tries = +sessionStorage.getItem('pool-tries') || 0; } catch { /* private mode */ }
+  const again = () => {
+    if (window.__pool || busy || tries >= 8) return; busy = true; try { sessionStorage.setItem('pool-tries', tries + 1); } catch { return; }
+    const files = performance.getEntriesByType('resource').map(r => r.name).filter(n => n.startsWith(location.origin) && /\.(js|css)$/.test(n)), wait = ms => new Promise(ok => setTimeout(ok, ms));
+    wait(1000 + 1000 * tries).then(() => Promise.race([Promise.all(files.map(f => fetch(f, { cache: 'reload' }).catch(() => {}))), wait(15000)])).then(() => { if (!window.__pool) location.reload(); });
+  };
+  addEventListener('error', e => { const t = e.target; if (t?.type === 'module') again(); if (t?.rel === 'stylesheet') setTimeout(() => { t.href = t.href.split('?')[0] + '?' + Date.now(); }, 1500); }, true); setTimeout(again, 30000);
   if (SITE[0]) {
     const root = new URL('./', location.href).href; window.playLink = root; window.assetsAt = root + SITE[1];
     window.newest = read(root + 'index.html').then(([, n]) => { if (+n > RELEASE[0] && sessionStorage.getItem('pool-moved') !== n) { sessionStorage.setItem('pool-moved', n); return go(() => location.reload()); } }).catch(() => {});
@@ -30,7 +39,7 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="v9/css/style.css">
+<link rel="stylesheet" href="v11/css/style.css">
 </head>
 <body class="loading">
 <canvas id="view" aria-label="שולחן הביליארד"></canvas><div id="edge"></div>
@@ -155,7 +164,7 @@
     <ul class="rules"><li>אחרי הפתיחה, מי שמכניס ראשון כדור קובע: מלאים (1 עד 7) או פסים (9 עד 15).</li><li>קודם פוגעים בכדור מהקבוצה שלך. אחרי הפגיעה, כדור כלשהו צריך להיכנס או לגעת בדופן.</li><li>הכנסת כדור שלך? התור נשאר אצלך.</li><li>עבירה, או הלבן בכיס: היריב מניח את הלבן איפה שנוח.</li><li>שתיים על שתיים: הקבוצות משחקות לסירוגין, ובכל פעם שהתור חוזר לקבוצה, בן הזוג השני משחק.</li><li>כשנגמרו הכדורים שלך, מכניסים את ה-8 ומנצחים. מי שמכניס את ה-8 מוקדם מדי, או יחד עם הלבן, מפסיד.</li></ul>
     <button id="rulesBack" class="quiet">חזרה</button></section>
 </main>
-<script src="v9/vendor/peerjs.js"></script>
-<script type="module" src="v9/js/main.js"></script>
+<script src="v11/vendor/peerjs.js"></script>
+<script type="module" src="v11/js/main.js"></script>
 </body>
 </html>
