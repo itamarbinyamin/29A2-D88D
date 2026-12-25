@@ -68,7 +68,7 @@ export class UI {
   // ---- shop -------------------------------------------------------------------------
 
   sShop() {
-    const me = this.me, tab = this.tab; this.view.lift = this.wide() ? 0.42 : 0.54; $('tabs').replaceChildren(...TABS.map(([k, name]) => { const b = button(k === tab ? 'tab.on' : 'tab', () => { this.tab = k; this.sShop(); $('goods').scrollLeft = 0; }, name); b.setAttribute('aria-pressed', k === tab); return b; }));
+    const me = this.me, tab = this.tab; this.view.slideTo = undefined; this.view.lift = this.wide() ? 0.42 : 0.54; $('tabs').replaceChildren(...TABS.map(([k, name]) => { const b = button(k === tab ? 'tab.on' : 'tab', () => { this.tab = k; this.sShop(); $('goods').scrollLeft = 0; }, name); b.setAttribute('aria-pressed', k === tab); return b; }));
     const list = tab === 'set' ? SETS : KINDS[tab], using = tab === 'set' ? null : me.use[tab], id = this.pick[tab] ||= using || list[0].id;
     $('goods').replaceChildren(...list.map(x => { const own = tab === 'set' ? P.setPrice(me, x) === 0 : P.owns(me, tab, x.id), open = P.met(me, x.need), b = button('good' + (x.id === id ? '.on' : '') + (own ? '' : open ? '' : '.shut'), () => { this.pick[tab] = x.id; this.snd.tap(); this.sShop(); }, this.thumb(tab, x), h('span', x.name), h('small', x.id === using ? 'בשימוש' : own ? 'שלך' : !open && x.need ? P.needText(x.need) : coins(tab === 'set' ? P.setPrice(me, x) : x.price))); b.dataset.id = x.id; return b; }));
     $('goods').querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); this.detail(); if (!this.watch) this.askAd();
@@ -88,7 +88,7 @@ export class UI {
     this.thumbs.set(key, c); return c;
   }
   // Work that may wait a moment, one piece at a time, so that the screen opens at once.
-  later(f) { (this.jobs ||= []).push(f); if (this.jobs.length === 1) { const go = () => { this.jobs[0](); this.jobs.shift(); if (this.jobs.length) setTimeout(go, 0); }; setTimeout(go, 0); } }
+  later(f, first = false) { this.jobs ||= []; if (first) this.jobs.unshift(f); else this.jobs.push(f); if (this.jobs.length === 1) { const go = () => { const t = performance.now(); do { this.jobs[0](); this.jobs.shift(); } while (this.jobs.length && performance.now() - t < 10); if (this.jobs.length) setTimeout(go, 0); }; setTimeout(go, 0); } }
 
   cueId(id) { return id === 'mine' ? this.me.mine : id; }
 
@@ -118,12 +118,12 @@ export class UI {
     $('dParts').replaceChildren(...PARTS[i].list.map(([id, name, price], n) => { const b = button('good' + (n === d[i] ? '.on' : ''), () => { this.draft = d.map((v, k) => k === i ? n : v); this.snd.tap(); this.sDesign(); }, this.swatch(i, n, d), h('span', name), price && !hasPart(me, i, n) ? h('small', coins(price)) : null); b.dataset.id = id; return b; }));
     $('dParts').querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     const price = designPrice(me, code), poor = me.coins < price, same = code === me.mine && me.use.cue === 'mine' && !me.trial; $('dSave').replaceChildren(same ? 'זה המקל שלך' : price ? 'לקנות ' : 'לשמור ולבחור', ...(price && !same ? [coins(price)] : [])); $('dSave').disabled = same || poor; $('dNote').textContent = poor ? `חסרים עוד ${num(price - me.coins)} מטבעות.` : '';
-    const at = this.view.spinAt; this.view.show('cue', code); if (at && this.drawn === 'sDesign') this.view.spinAt = at; this.drawn = 'sDesign';
+    this.view.slideTo = { wrap: 0.26, shaft: 1.02, sign: 0.86, metal: 0.86 }[PARTS[i].key]; const at = this.view.spinAt; this.view.show('cue', code); if (at && this.drawn === 'sDesign') this.view.spinAt = at; this.drawn = 'sDesign';
   }
   // The cue as it would be with this part, close up at the place where the part is.
   swatch(i, n, d) {
     const c = document.createElement('canvas'); c.width = 168; c.height = 132; if (PARTS[i].key === 'color') { const g = c.getContext('2d'); g.fillStyle = PARTS[i].list[n][0]; g.fillRect(0, 0, 168, 132); const s = g.createLinearGradient(0, 0, 168, 132); s.addColorStop(0, 'rgba(255,255,255,.28)'); s.addColorStop(0.5, 'rgba(255,255,255,0)'); s.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = s; g.fillRect(0, 0, 168, 132); return c; }
-    const code = encode(d.map((v, k) => k === i ? n : v)), [a, b] = { base: [0.74, 0.98], pattern: [0.76, 1.07], metal: [0.69, 0.82], wrap: [1.0, 1.2], sign: [1.28, 1.45], shaft: [0.50, 0.79] }[PARTS[i].key]; this.later(() => { if (c.isConnected) this.view.picture(c, code, a, b); }); return c;
+    const code = encode(d.map((v, k) => k === i ? n : v)), [a, b] = { base: [0.23, 0.40], pattern: [0.38, 0.78], metal: [0.15, 0.31], wrap: [0.68, 0.92], sign: [0.24, 0.41], shaft: [0.05, 0.28] }[PARTS[i].key]; this.later(() => { if (c.isConnected) this.view.picture(c, code, a, b); }, n === d[i]); return c;
   }
 
   demo(id) { clearInterval(this.demoing); const go = () => { if (this.at !== 'sShop' || this.tab !== 'fx') return clearInterval(this.demoing); this.view.burst(id, 0.995, -0.500, 0.01, 1 + Math.floor(Math.random() * 7)); }; setTimeout(go, 350); this.demoing = setInterval(go, 2100); }

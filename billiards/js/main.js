@@ -40,6 +40,8 @@ const solo = new Solo({ S, table, view, snd, voice, save, ads, ui, show, toast, 
 // The table as the player set it up in the shop; a rival of the journey plays at a table of their own.
 function look() { const u = save.me.use, r = S.mode === 'ai' && S.stage !== null ? STAGES[S.stage] : null; view.equip({ cloth: r?.cloth || u.cloth, table: r?.table || u.table, balls: u.balls, cue: save.using('cue').id }); tray.repaint(); }
 function settings() { const o = save.me.set; snd.volume(o.volume); ads.sounds(o.volume > 0.01); document.body.classList.toggle('lefty', o.lefty); view.sharp.prefer(o.quality, window.devicePixelRatio || 1); S.drawn = null; view.dirty = true; }
+// The cue that is pulled at the side of the screen is the player's own one too.
+function stick() { const c = $('power').querySelector('.stick'), k = Math.min(3, window.devicePixelRatio || 1), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k), key = [save.using('cue').id, w, h].join(); if (!w || c.dataset.key === key) return; c.dataset.key = key; c.width = w; c.height = h; view.upright(c, save.using('cue').id); }
 // What a better cue adds, against the computer and in practice only: power, length of the short lines, spin.
 const edge = () => S.mode === 'ai' || S.mode === 'solo' ? save.using('cue').stats : [0, 0, 0];
 
@@ -87,7 +89,7 @@ function beginTurn(first = false) {
   if (g.hand) { const [x, y] = nearestPlace(table, c.on && !first ? c.x : HEAD, c.on && !first ? c.y : 0, g.hand === 'kitchen'); Object.assign(c, { on: true, x, y, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, moving: false }); view.setBalls(table.balls); }
   const to = g.broke ? emptyAim(table) : { dx: 1, dy: 0 }; S.aim.dx = to.dx; S.aim.dy = to.dy;             // only the break starts lined up
   view.mode = S.cam; hud(); tidy();
-  const seat = shooter(); if (!g.streak && S.track) S.track.run = 0; view.equip({ cue: seat.kind === 'me' ? save.using('cue').id : seat.cue || 'house' });
+  const seat = shooter(); if (!g.streak && S.track) S.track.run = 0; view.equip({ cue: seat.kind === 'me' ? save.using('cue').id : seat.cue || 'house' }); if (seat.kind === 'me') stick();
   if (seat.kind === 'ai') S.thinking = { gen: think(table, g, S.level), t0: performance.now() };
   if (seat.kind === 'me') {
     if (S.mode !== 'ai' || !first) buzz(20);
@@ -478,7 +480,7 @@ $('says').firstElementChild.append(...SAYS.map((t, k) => { const b = document.cr
 
 let lock, hidAt = 0; async function wake() { if (window.claude) return; try { lock ||= await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null); } catch { /* not allowed */ } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { hidAt = Date.now(); voice.stop(); return; } prev = performance.now(); view.dirty = view.shadowDirty = true; save.me = save.read(); if (S.deadline) S.deadline = Math.max(S.deadline, prev + 15000); if (S.mode !== 'menu' || net) wake(); net?.wake?.(Date.now() - hidAt); hall?.wake(); });
-addEventListener('pagehide', e => { if (!e.persisted) net?.close(true); }); addEventListener('resize', () => { view.resize(); tray.dirty = true; }); addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('pagehide', e => { if (!e.persisted) net?.close(true); }); addEventListener('resize', () => { view.resize(); tray.dirty = true; if (S.mode !== 'menu') stick(); }); addEventListener('contextmenu', e => e.preventDefault());
 for (const k of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(k, () => { snd.unlock(); voice.unlock(); ads.start(); }, { passive: true, capture: true }); // phones only start sound from a finished touch
 S.saved = null; // the host hands newcomers the table as it was before the running shot
 { const strike = table.strike.bind(table); table.strike = (...a) => { S.saved = table.save(); strike(...a); }; }
