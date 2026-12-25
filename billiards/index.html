@@ -14,7 +14,7 @@
 //   github.io         tools/site.sh gives each version a folder of its own, and writes SITE and the addresses below.
 //   raw.githack.com   the older address; one commit is one version. It sends people on to the site.
 (() => {
-  const RELEASE = [14, 'a7bbc222a532e5d0ad0e6943628454ef1d90801a'], SITE = ['', ''], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
+  const RELEASE = [15, 'ffac74efe1951adba5133d8fd5a622748a7fba70'], SITE = ['', ''], REPO = '/itamarbinyamin/29A2-D88D/', HOME = 'https://itamarbinyamin.github.io/29A2-D88D/', page = sha => 'https://raw.githack.com' + REPO + sha + '/billiards/index.html';
   const from = (dir, manifest) => { document.querySelector('[rel=manifest]').href = manifest; document.head.appendChild(document.createElement('base')).href = dir; };
   const read = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => t.match(/RELEASE = \[(\d+), '([0-9a-f]{40})'\]/) || [0, 0, '']);
   const go = f => { if (!window.started) { f(); return new Promise(() => {}); } };          // never in the middle of a game
