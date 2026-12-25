@@ -41,8 +41,7 @@ export class UI {
     $('freePlay').onclick = () => this.on.practice(); $('again2').onclick = () => this.on.tutorial(); $('careerGo').onclick = () => this.on.career(this.stage);
     $('myName').onchange = () => this.on.name($('myName').value.trim());
     const set = (id, key, read) => { $(id).oninput = () => { this.save.change(me => { me.set[key] = read($(id)); }); this.on.settings(); }; };
-    set('setVol', 'volume', e => +e.value / 100); set('setSens', 'sens', e => +e.value / 100); for (const k of ['buzz', 'lefty', 'lines', 'voice']) set('set-' + k, k, e => e.checked);
-    $('set-voice').addEventListener('change', () => { if ($('set-voice').checked) this.on.sample(); });
+    set('setVol', 'volume', e => +e.value / 100); set('setSens', 'sens', e => +e.value / 100); for (const k of ['buzz', 'lefty', 'lines']) set('set-' + k, k, e => e.checked);
     $('dBack').onclick = () => { this.snd.tap(); this.on.show('sShop'); }; $('dDice').onclick = () => { this.snd.tap(); this.draft = decode(dice(this.me)); this.sDesign(); };
     $('dSave').onclick = () => { const news = this.save.change(me => keepDesign(me, encode(this.draft))); if (!news.length) return; this.thumbs?.delete('cuemine'); this.pick.cue = 'mine'; this.tab = 'cue'; this.on.show('sShop'); this.gain(news); };
     for (const b of $('setQuality').children) b.onclick = () => { this.save.change(me => { me.set.quality = b.dataset.q; }); this.on.settings(); this.enter('sSet'); };
@@ -157,7 +156,7 @@ export class UI {
   }
 
   sSet() {
-    const o = this.me.set; $('setVol').value = o.volume * 100; $('setSens').value = o.sens * 100; for (const k of ['buzz', 'lefty', 'lines', 'voice']) $('set-' + k).checked = o[k]; $('voiceNote').hidden = this.on.voice(); for (const b of $('setQuality').children) b.classList.toggle('on', b.dataset.q === o.quality);
+    const o = this.me.set; $('setVol').value = o.volume * 100; $('setSens').value = o.sens * 100; for (const k of ['buzz', 'lefty', 'lines']) $('set-' + k).checked = o[k]; for (const b of $('setQuality').children) b.classList.toggle('on', b.dataset.q === o.quality);
   }
 
   // ---- journey and practice ----------------------------------------------------------------
