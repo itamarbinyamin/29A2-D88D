@@ -45,10 +45,10 @@ export class Solo {
   // The balls came to rest.
   after() {
     const t = this.table, white = t.balls[0], hand = () => { const [x, y] = nearestPlace(t, -HL / 2, 0, false); const s = t.save(); s[0] = [x, y]; t.load(s); };
-    if (this.kind === 'practice') { if (!white.on) hand(); if (!t.balls.some(b => b.id && b.on)) { this.toast('שולחן נקי!', false, 1800); this.voice.say('clear'); this.snd.ding(true); this.view.burst('win', 0, 0); return this.rack(); } this.view.setBalls(t.balls); return this.begin(); }
+    if (this.kind === 'practice') { if (!white.on) hand(); if (!t.balls.some(b => b.id && b.on)) { this.toast('שולחן נקי!', false, 1800); this.snd.ding(true); this.view.burst('win', 0, 0); return this.rack(); } this.view.setBalls(t.balls); return this.begin(); }
     if (this.kind === 'lesson') { if (this.step === 2) { if (!t.balls[1].on && white.on) { this.step = 3; this.snd.ding(true); this.setLesson(); this.coach(); return; } this.toast('כמעט. עוד פעם', false, 1500); this.step = 0; this.setLesson(); this.coach(); return; } if (!white.on) hand(); if (!t.balls[1].on) return this.setLesson(); return this.begin(); }
     const d = DRILLS[this.i], v = judgeDrill(d, t.events, t.balls); this.used++;
-    if (v === 'done') { const n = drillStars(d, this.used), was = this.save.me.drills[d.id] || 0, news = this.save.change(me => P.drillDone(me, d.id, n)); this.snd.ding(true); this.voice.say(n === 3 ? 'perfect' : 'done'); this.view.burst('win', 0, 0); return this.result(n, was, news); }
+    if (v === 'done') { const n = drillStars(d, this.used), was = this.save.me.drills[d.id] || 0, news = this.save.change(me => P.drillDone(me, d.id, n)); this.snd.ding(true); this.view.burst('win', 0, 0); return this.result(n, was, news); }
     if (this.used >= d.shots + this.extra) return this.result(0, 0, []);
     if (v === 'again') { this.toast(!white.on ? 'הלבן נכנס. מההתחלה' : d.goal === 'zone' && !t.balls[d.balls[0][0]].on ? 'נכנס, אבל הלבן לא בעיגול' : d.goal === 'bank' && !t.balls[d.balls[0][0]].on ? 'נכנס, אבל בלי הדופן' : 'עוד ניסיון', true, 1700); return this.reset(); }
     this.begin();

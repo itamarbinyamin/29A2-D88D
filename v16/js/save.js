@@ -6,7 +6,7 @@ import { PARTS, FIRST, decode, partId, designPrice } from './design.js';
 
 export const KEY = 'pool-save';
 export const COUNTS = ['matches', 'wins', 'losses', 'friends', 'friendWins', 'duoWins', 'hardWins', 'maxWins', 'shots', 'potShots', 'pots', 'fouls', 'banks', 'breakPots', 'cleanWins', 'run', 'goals', 'earned', 'spent', 'minutes'];
-export const SETTINGS = { volume: 0.9, buzz: true, sens: 1, quality: 'auto', lefty: false, lines: true, voice: true };
+export const SETTINGS = { volume: 0.9, buzz: true, sens: 1, quality: 'auto', lefty: false, lines: true };
 
 export const fresh = () => ({
   v: 1, coins: 100, xp: 0, own: Object.fromEntries(Object.keys(KINDS).map(k => [k, free(k)])),
@@ -35,7 +35,7 @@ export function clean(d) {
   const s = obj(d.streak); f.streak = { last: day(s.last), n: int(s.n, 1e5), best: int(s.best, 1e5) };
   const a = obj(d.ads); f.ads = { date: day(a.date), n: int(a.n, 1e4), coins: int(a.coins, 1e6) };
   f.tutorial = !!d.tutorial; f.paid = Array.isArray(d.paid) ? d.paid.filter(x => typeof x === 'string').slice(-40) : [];
-  const o = obj(d.set); f.set = { volume: num(o.volume, 0, 1, 0.9), buzz: o.buzz !== false, sens: num(o.sens, 0.4, 2, 1), quality: ['auto', 'high', 'low'].includes(o.quality) ? o.quality : 'auto', lefty: !!o.lefty, lines: o.lines !== false, voice: o.voice !== false };
+  const o = obj(d.set); f.set = { volume: num(o.volume, 0, 1, 0.9), buzz: o.buzz !== false, sens: num(o.sens, 0.4, 2, 1), quality: ['auto', 'high', 'low'].includes(o.quality) ? o.quality : 'auto', lefty: !!o.lefty, lines: o.lines !== false };
   return f;
 }
 
