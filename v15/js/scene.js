@@ -5,7 +5,7 @@ import { Sharp } from './sharp.js';
 import { grab } from './grab.js';
 import { Guide } from './guide.js';
 import { Effects } from './fx.js';
-import { makeCue, cuePicture } from './cues.js';
+import { makeCue, cuePicture, cueUpright } from './cues.js';
 import { find, CLOTHS } from './goods.js';
 
 export const BED = 0.79;
@@ -99,7 +99,7 @@ export class View {
     this.balls = []; this.falling = []; this.dirty = true; this.shadowDirty = true;
     this.aim = { dx: 1, dy: 0 }; this.pitch = 0.36; this.mode = 'menu'; this.zoom = 1;
     this.camPos = new T.Vector3(-1.9, 1.5, 1.4); this.camLook = new T.Vector3(0.2, 0.85, 0); this.goalPos = this.camPos.clone(); this.goalLook = this.camLook.clone();
-    this.uBalls = { value: Array.from({ length: 16 }, () => new T.Vector4()) }; this.uTint = { value: new T.Vector3(1, 1, 1) }; this.uStyle = { value: 0 }; this.mats = {}; this.skin = {}; this.cueCache = new Map(); this.lift = 0;
+    this.uBalls = { value: Array.from({ length: 16 }, () => new T.Vector4()) }; this.uTint = { value: new T.Vector3(1, 1, 1) }; this.uStyle = { value: 0 }; this.mats = {}; this.skin = {}; this.cueCache = new Map(); this.lift = 0; this.rise = 0.05; this.slide = 0.64;
     this.uBallCol = { value: Array.from({ length: 16 }, () => new T.Color()) }; this.uInks = Array.from({ length: 16 }, () => ({ value: new T.Color() })); this.uWhite = { value: new T.Color() }; this.inks();
     this.sharp = new Sharp(window.devicePixelRatio || 1); this.dpr = this.sharp.dpr; this.idle = this.run = 0; this.resize();
   }
@@ -277,7 +277,8 @@ export class View {
     }, this.sharpness);
     this.cueCache.delete(id); this.cueCache.set(id, m); if (this.cueCache.size > 3) { const [old, o] = this.cueCache.entries().next().value; if (old !== this.skin.cue) { this.cueCache.delete(old); o.material.map.dispose(); o.material.roughnessMap.dispose(); o.material.dispose(); } } return m;
   }
-  picture(cv, id) { cuePicture(cv, id, this.scans); }
+  picture(cv, id, from, to) { cuePicture(cv, id, this.scans, from, to); }
+  upright(cv, id) { cueUpright(cv, id, this.scans); }
 
   // A circle on the cloth where the cue ball should come to rest: [x, y, radius], or null.
   setZone(z) {
@@ -409,11 +410,12 @@ export class View {
       if (o.w < 0.5) continue; const ex = o.x - ball.x, ey = -o.z - ball.y, t = -(ex * dx + ey * dy);
       if (t > R && t < 1.45 && Math.abs(ex * dy - ey * dx) < R + 0.011) tan = Math.max(tan, (R + 0.011 - h0) / Math.max(R, t - R * 0.4));
     }
-    tan = Math.min(tan, 0.75);
+    tan = Math.min(tan, 0.75); this.rise = tan;
     const c = 1 / Math.sqrt(1 + tan * tan), s = tan * c, rx = dy, ry = -dx, reach = Math.sqrt(Math.max(0.2, 1 - side * side - vert * vert)) * R + pull;
     const x = ball.x + rx * side * R - dx * reach * c, y = ball.y + ry * side * R - dy * reach * c;
     this.cue.position.set(x, BED + R + h0 + reach * s, -y);
-    _v.set(-dx * c, s, dy * c); this.cue.quaternion.setFromUnitVectors(_up, _v); this.cue.visible = true; this.cue.updateMatrixWorld();
+    // The same side of the cue is always on top, or its pattern would turn while aiming.
+    _v.set(-dx * c, s, dy * c); _x.copy(_up).addScaledVector(_v, -s).normalize().negate(); _z.crossVectors(_x, _v); this.cue.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _v, _z)); this.cue.visible = true; this.cue.updateMatrixWorld();
   }
 
   makeGlow() {
@@ -436,7 +438,7 @@ export class View {
     if (this.shown === 'cue') {
       // the cue hangs in the lamp light, butt end near, and turns slowly
       const a = this.spinAt * 0.5; P.set(-0.55, 1.36, 1.02); L.set(0.05, 1.22, 0.20); this.stand.position.set(-0.272, 1.172, 0.700);
-      _v.set(-0.40, -0.33, 0.80).normalize(); this.stand.quaternion.setFromUnitVectors(_up, _v); _q.setFromAxisAngle(_v, a); this.stand.quaternion.premultiply(_q); this.dirty = true;
+      _v.set(-0.40, -0.33, 0.80).normalize(); this.stand.quaternion.setFromUnitVectors(_up, _v); _q.setFromAxisAngle(_v, a); this.stand.quaternion.premultiply(_q); this.slide += ((this.slideTo ?? 0.64) - this.slide) * (this.snap ? 1 : 0.09); this.stand.position.addScaledVector(_v, this.slide); this.dirty = true;       // moved along itself, so that the part that is seen in play is in view
     } else if (this.shown) {
       const a = Math.sin(this.spinAt * 0.22) * 0.35; this.dirty = true;
       if (this.shown === 'balls') { P.set(0.60 - Math.cos(a) * 0.40, 1.06, 0.06 + Math.sin(a + 0.4) * 0.40); L.set(0.60, 0.80, 0); }
@@ -448,7 +450,7 @@ export class View {
       const v = Math.tan(this.cam.fov * Math.PI / 360), h = wide ? Math.max(0.90 / v, 1.36 / (v * this.cam.aspect)) : Math.max(1.72 / v, 0.93 / (v * this.cam.aspect));
       P.set(0, BED + h, wide ? 0.001 : 0); if (!wide) P.x = -0.001; L.set(0, BED, 0);
     } else if (this.mode === 'aim' && cueBall) {
-      const { dx, dy } = this.aim, k = this.pitch, d = (0.62 + 0.75 * k) * this.zoom, h = (0.13 + 0.95 * k * k + 0.25 * k) * this.zoom;
+      const { dx, dy } = this.aim, k = this.pitch, d = (0.62 + 0.75 * k) * this.zoom, h = Math.max((0.13 + 0.95 * k * k + 0.25 * k) * this.zoom, (this.cue.visible ? this.rise : 0) * d + 0.09 + 0.55 * Math.max(0, this.rise - 0.05) * d);      // over the cue, also when it is raised to clear a cushion
       P.set(cueBall.x - dx * d, BED + R + h, -(cueBall.y - dy * d)); const f = 0.62 - 0.35 * k; L.set(cueBall.x + dx * f, BED + 0.02, -(cueBall.y + dy * f));
     } else if (this.mode === 'watch') {
       const { dx, dy } = this.aim, x = cueBall ? cueBall.x : 0, y = cueBall ? cueBall.y : 0;
@@ -492,7 +494,7 @@ export class View {
   }
   project(x, y) { _v.set(x, BED + R, -y).project(this.cam); const b = this.canvas.getBoundingClientRect(); return { x: b.left + (_v.x + 1) / 2 * b.width, y: b.top + (1 - _v.y) / 2 * b.height }; }
 }
-const _q = new T.Quaternion(), _v = new T.Vector3(), _up = new T.Vector3(0, 1, 0), _n = new T.Vector2(), _ray = new T.Raycaster(), _plane = new T.Plane(new T.Vector3(0, 1, 0), -(BED + R));
+const _x = new T.Vector3(), _z = new T.Vector3(), _m = new T.Matrix4(), _q = new T.Quaternion(), _v = new T.Vector3(), _up = new T.Vector3(0, 1, 0), _n = new T.Vector2(), _ray = new T.Raycaster(), _plane = new T.Plane(new T.Vector3(0, 1, 0), -(BED + R));
 
 // The numbers 1-15 in a 4 x 4 sheet, white on black.
 function digitSheet() {

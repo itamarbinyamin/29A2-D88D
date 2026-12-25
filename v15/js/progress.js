@@ -85,7 +85,7 @@ export const ACHIEVEMENTS = [
   { id: 'perfect', name: 'כל הכוכבים', text: 'לאסוף 36 כוכבים במסע', of: 36, at: me => sum(me.stars), coins: 2000 },
   { id: 'student', name: 'תלמיד חרוץ', text: 'לסיים את כל תרגילי האימון', of: 12, at: me => Object.keys(me.drills).length, coins: 400 },
   { id: 'week', name: 'שבוע רצוף', text: 'להיכנס 7 ימים ברצף', of: 7, at: me => me.streak.best, coins: 200 },
-  { id: 'cues5', name: 'אספן', text: 'להחזיק 5 מקלות', of: 5, at: me => me.own.cue.length, coins: 500 },
+  { id: 'cues5', name: 'אספן', text: 'להחזיק 5 מקלות', of: 5, at: me => me.own.cue.length - 1, coins: 500 },
 ];
 
 // ---- the shop ----------------------------------------------------------------------

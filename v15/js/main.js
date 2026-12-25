@@ -11,6 +11,8 @@ import { STAGES, starsOf } from './career.js';
 import { banked } from './drills.js';
 import { CUES, FACES, find } from './goods.js';
 import * as P from './progress.js';
+import { Voice, remark } from './voice.js';
+import { decode } from './design.js';
 import { think } from './ai.js';
 import { View, ballColor } from './scene.js';
 import { PeerNet, RoomNet, myId, cleanCode, makeCode, relayList } from './net.js';
@@ -31,12 +33,15 @@ let net = null, me = myId(), roster = [], room = { live: false, seats: [], duo: 
 
 const save = new Save(), buzz = ms => { if (save.me.set.buzz) navigator.vibrate?.(ms); };
 // While an advertisement covers the page nothing moves and nothing sounds.
-const ads = new Ads({ pause: () => { quiet = true; snd.volume(0); }, resume: () => { quiet = false; prev = performance.now(); snd.volume(save.me.set.volume); }, sound: () => save.me.set.volume > 0.01 });
-const ui = new UI({ save, view, ads, snd, on: { show, look, settings, name: v => { if (v !== undefined) store.set('pool-name', v); return store.get('pool-name'); }, career: playStage, practice: () => solo.practice(), drill: i => solo.drill(i), tutorial: () => solo.lesson(), extraShot: () => solo.extraShot(), drillAd: w => solo.adReady(w) } });
-const solo = new Solo({ S, table, view, snd, save, ads, ui, show, toast, hint, start: soloTable, begin: () => beginTurn(), close: id => { toMenu(); show(id); } });
+const voice = new Voice({ level: () => quiet || !save.me.set.voice ? 0 : save.me.set.volume });
+const ads = new Ads({ pause: () => { quiet = true; voice.stop(); snd.volume(0); }, resume: () => { quiet = false; prev = performance.now(); snd.volume(save.me.set.volume); }, sound: () => save.me.set.volume > 0.01 });
+const ui = new UI({ save, view, ads, snd, on: { show, look, settings, name: v => { if (v !== undefined) store.set('pool-name', v); return store.get('pool-name'); }, career: playStage, practice: () => solo.practice(), drill: i => solo.drill(i), tutorial: () => solo.lesson(), extraShot: () => solo.extraShot(), drillAd: w => solo.adReady(w), voice: () => voice.able, sample: () => voice.say('long') } });
+const solo = new Solo({ S, table, view, snd, voice, save, ads, ui, show, toast, hint, start: soloTable, begin: () => beginTurn(), close: id => { toMenu(); show(id); } });
 // The table as the player set it up in the shop; a rival of the journey plays at a table of their own.
 function look() { const u = save.me.use, r = S.mode === 'ai' && S.stage !== null ? STAGES[S.stage] : null; view.equip({ cloth: r?.cloth || u.cloth, table: r?.table || u.table, balls: u.balls, cue: save.using('cue').id }); tray.repaint(); }
 function settings() { const o = save.me.set; snd.volume(o.volume); ads.sounds(o.volume > 0.01); document.body.classList.toggle('lefty', o.lefty); view.sharp.prefer(o.quality, window.devicePixelRatio || 1); S.drawn = null; view.dirty = true; }
+// The cue that is pulled at the side of the screen is the player's own one too.
+function stick() { const c = $('power').querySelector('.stick'), k = Math.min(3, window.devicePixelRatio || 1), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k), key = [save.using('cue').id, w, h].join(); if (!w || c.dataset.key === key) return; c.dataset.key = key; c.width = w; c.height = h; view.upright(c, save.using('cue').id); }
 // What a better cue adds, against the computer and in practice only: power, length of the short lines, spin.
 const edge = () => S.mode === 'ai' || S.mode === 'solo' ? save.using('cue').stats : [0, 0, 0];
 
@@ -74,6 +79,7 @@ function hint(text) { $('hint').textContent = text || ''; $('hint').hidden = !te
 function startMatch(mode, seats, seed, breaker = 0, stage = null) {
   Object.assign(S, { mode, seats, stage, idle: seats.map(() => 0), track: { pots: 0, shots: 0, fouls: 0, run: 0, t0: performance.now() }, game: newGame(breaker, seats.length / 2), n: 0, phase: 'aim', inbox: [], seed, thinking: null, pull: 0, late: null });
   look(); rack(table, seed); view.scrambleBalls(seed % 1000); view.setBalls(table.balls); show(null); view.snap = false; beginTurn(true); wake();
+  if (stage !== null) voice.say('stage', { n: stage + 1, name: STAGES[stage].name }); else voice.say('start');
 }
 
 function beginTurn(first = false) {
@@ -83,7 +89,7 @@ function beginTurn(first = false) {
   if (g.hand) { const [x, y] = nearestPlace(table, c.on && !first ? c.x : HEAD, c.on && !first ? c.y : 0, g.hand === 'kitchen'); Object.assign(c, { on: true, x, y, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, moving: false }); view.setBalls(table.balls); }
   const to = g.broke ? emptyAim(table) : { dx: 1, dy: 0 }; S.aim.dx = to.dx; S.aim.dy = to.dy;             // only the break starts lined up
   view.mode = S.cam; hud(); tidy();
-  const seat = shooter(); if (!g.streak && S.track) S.track.run = 0; view.equip({ cue: seat.kind === 'me' ? save.using('cue').id : seat.cue || 'house' });
+  const seat = shooter(); if (!g.streak && S.track) S.track.run = 0; view.equip({ cue: seat.kind === 'me' ? save.using('cue').id : seat.cue || 'house' }); if (seat.kind === 'me') stick();
   if (seat.kind === 'ai') S.thinking = { gen: think(table, g, S.level), t0: performance.now() };
   if (seat.kind === 'me') {
     if (S.mode !== 'ai' || !first) buzz(20);
@@ -126,7 +132,7 @@ function count(j, before) {
 
 function endShot() {
   if (solo.on) return solo.after();
-  const by = shooter(), j = judge(S.game, S.before, table.events, table.balls);
+  const by = shooter(), j = judge(S.game, S.before, table.events, table.balls), word = remark(S.game, j, table.events, S.saved, table.balls); if (word) voice.say(...word);
   if (by.kind === 'me' && S.mode !== 'local') count(j, S.game);
   if (j.respot8) respot(table, 8);
   S.game = j.game; S.n++;
@@ -210,7 +216,7 @@ function aimFrame(dt, now) {
   }
   if (S.mode === 'net' && S.deadline) {
     const left = (S.deadline - now) / 1000, bar = $('p' + S.game.turn).querySelector('.time'); bar.style.transform = `scaleX(${Math.max(0, left / TURN_SECONDS)})`; bar.classList.toggle('low', left < 12);
-    if (kind === 'me' && left < 10 && Math.ceil(left) !== S.warned) { S.warned = Math.ceil(left); snd.tick(); }
+    if (kind === 'me' && left < 10 && Math.ceil(left) !== S.warned) { if (!S.warned) voice.say('time'); S.warned = Math.ceil(left); snd.tick(); }
     if (!linked()) S.deadline = Math.max(S.deadline, now + 20000); else if (left < 0 && kind === 'me') { net.send({ t: 'pass', n: S.n }); pass(); } else if (left < -12 && net?.host) { net.send({ t: 'pass', n: S.n }); pass(); }
   }
 }
@@ -308,7 +314,7 @@ function quick() {
 function stopLooking() { hall?.close(); hall = null; $('seeking').hidden = true; }
 // Someone was found: both go to the room they agreed on. If it does not work out, the search goes on.
 async function meet(h, { host: mine, code, who }) {
-  if (hall !== h) return; toast('נמצא יריב!', false, 1600); $('seekP').textContent = 'נמצא יריב! נכנסים לשולחן.'; const n = new PeerNet(me); n.patience = 25000; n.only = mine ? who : null; let ok = false;
+  if (hall !== h) return; toast('נמצא יריב!', false, 1600); voice.say('found'); $('seekP').textContent = 'נמצא יריב! נכנסים לשולחן.'; const n = new PeerNet(me); n.patience = 25000; n.only = mine ? who : null; let ok = false;
   const start = () => { if (hall !== h || ok) { return; } ok = true; h.close(); hall = null; $('seeking').hidden = true; if (S.mode !== 'menu') { Object.assign(S, { mode: 'menu', phase: 'menu', game: null, thinking: null, stage: null }); view.setGuide(null); } net = n; open = true; S.alone = false; S.patience = 20000; room = { live: false, seats: [], duo: false, how: 0 }; roster = []; order = []; wire(); };
   const fail = () => { if (!ok) { n.close(); if (hall === h) h.again(); } }; setTimeout(fail, 22000);
   try {
@@ -369,7 +375,7 @@ function wire() {
   net.on.down = why => { if (open && why !== 'retry') return theyLeft(); if (why === 'retry') { if (S.mode === 'net') toast('החיבור נקטע, מתחברים מחדש', true, 4600); else $('lobbyMsg').textContent = 'החיבור נקטע, מתחברים מחדש.'; return; } toMenu(); $('netMsg').textContent = 'החיבור לחדר נסגר.'; show('sFriends'); };
 }
 // Who I am, for the others in the room: they see my sign, and my cue in my hands.
-const hello = () => ({ t: 'name', name: open ? nick(me) : myName(), cue: save.using('cue').id, face: save.me.use.face }), idOf = (list, id) => list.some(x => x.id === id) ? id : list[0].id;
+const hello = () => ({ t: 'name', name: open ? nick(me) : myName(), cue: save.using('cue').id, face: save.me.use.face }), idOf = (list, id) => list.some(x => x.id === id) ? id : list[0].id, cueOf = id => decode(id) ? id : id === 'mine' ? 'house' : idOf(CUES, id);     // a design of a friend, or a cue from the shop
 let order = [], absent = {};
 const tab = { get: k => { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { if (v) sessionStorage.setItem(k, JSON.stringify(v)); else sessionStorage.removeItem(k); } catch { /* private mode */ } } };
 async function host(back) {
@@ -438,9 +444,9 @@ function receive(m, from) {
   if (!m || typeof m !== 'object' || !net) return; if (from === 'host') from = room.host || from;
   const turnId = S.mode === 'net' && S.game ? room.seats[seatAt(S.game)] : null, isHost = from === room.host || from === 'host';
   switch (m.t) {
-    case 'name': { if (!net.host) return; const p = roster.find(p => p.id === from); if (p) { p.name = open ? nick(p.id) : String(m.name || 'שחקן').slice(0, 14); p.cue = idOf(CUES, m.cue); p.face = idOf(FACES, m.face); const i = room.seats.indexOf(from); if (i >= 0 && S.seats[i]) Object.assign(S.seats[i], { name: p.name, cue: p.cue, face: p.face }); hostSync(); hud(); } break; }
+    case 'name': { if (!net.host) return; const p = roster.find(p => p.id === from); if (p) { p.name = open ? nick(p.id) : String(m.name || 'שחקן').slice(0, 14); p.cue = cueOf(m.cue); p.face = idOf(FACES, m.face); const i = room.seats.indexOf(from); if (i >= 0 && S.seats[i]) Object.assign(S.seats[i], { name: p.name, cue: p.cue, face: p.face }); hostSync(); hud(); } break; }
     case 'room': {
-      if (net.host || !Array.isArray(m.list)) return; room.host = m.host; roster = m.list.slice(0, 32).map(([id, name, cue, sign]) => ({ id: String(id), name: open ? nick(id) : String(name || '').slice(0, 14), cue: idOf(CUES, cue), face: idOf(FACES, sign) })); room.duo = !!m.duo; room.how = Number.isInteger(m.how) && m.how >= 0 ? m.how : 0;
+      if (net.host || !Array.isArray(m.list)) return; room.host = m.host; roster = m.list.slice(0, 32).map(([id, name, cue, sign]) => ({ id: String(id), name: open ? nick(id) : String(name || '').slice(0, 14), cue: cueOf(cue), face: idOf(FACES, sign) })); room.duo = !!m.duo; room.how = Number.isInteger(m.how) && m.how >= 0 ? m.how : 0;
       if (m.live && seatsOk(m.seats) && m.st && gOk(m.st.g) && stOk(m.st.b) && (S.mode !== 'net' || !room.live || (m.n > S.n && S.phase !== 'run'))) {   // arriving, or back after a break
         room.live = true; room.seats = m.seats; Object.assign(S, { mode: 'net', seats: seatList(m.seats), game: m.st.g, n: m.n, inbox: [], late: null }); table.load(m.st.b); view.setBalls(table.balls); show(null); beginTurn(); wake();
       } else if (!m.live && S.mode === 'net' && S.phase !== 'over') backToLobby(); else { if (m.live && S.mode === 'net' && seatsOk(m.seats) && m.seats.length === S.seats.length && m.seats.join() !== room.seats.join()) { setSeats(m.seats); hud(); } lobby(); }
@@ -473,9 +479,9 @@ $('says').firstElementChild.append(...SAYS.map((t, k) => { const b = document.cr
 // ---- start-up ---------------------------------------------------------------------------------------
 
 let lock, hidAt = 0; async function wake() { if (window.claude) return; try { lock ||= await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => lock = null); } catch { /* not allowed */ } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { hidAt = Date.now(); return; } prev = performance.now(); view.dirty = view.shadowDirty = true; save.me = save.read(); if (S.deadline) S.deadline = Math.max(S.deadline, prev + 15000); if (S.mode !== 'menu' || net) wake(); net?.wake?.(Date.now() - hidAt); hall?.wake(); });
-addEventListener('pagehide', e => { if (!e.persisted) net?.close(true); }); addEventListener('resize', () => { view.resize(); tray.dirty = true; }); addEventListener('contextmenu', e => e.preventDefault());
-for (const k of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(k, () => { snd.unlock(); ads.start(); }, { passive: true, capture: true }); // phones only start sound from a finished touch
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { hidAt = Date.now(); voice.stop(); return; } prev = performance.now(); view.dirty = view.shadowDirty = true; save.me = save.read(); if (S.deadline) S.deadline = Math.max(S.deadline, prev + 15000); if (S.mode !== 'menu' || net) wake(); net?.wake?.(Date.now() - hidAt); hall?.wake(); });
+addEventListener('pagehide', e => { if (!e.persisted) net?.close(true); }); addEventListener('resize', () => { view.resize(); tray.dirty = true; if (S.mode !== 'menu') stick(); }); addEventListener('contextmenu', e => e.preventDefault());
+for (const k of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(k, () => { snd.unlock(); voice.unlock(); ads.start(); }, { passive: true, capture: true }); // phones only start sound from a finished touch
 S.saved = null; // the host hands newcomers the table as it was before the running shot
 { const strike = table.strike.bind(table); table.strike = (...a) => { S.saved = table.save(); strike(...a); }; }
 
@@ -502,4 +508,4 @@ function resume(d) {
     prev = performance.now(); requestAnimationFrame(loop);
   } catch (e) { console.error(e); $('loadText').textContent = 'הטעינה נכשלה. כדאי לרענן את העמוד, או לנסות בדפדפן אחר.'; }
 })();
-window.__pool = { S, table, view, tray, over, save, ui, ads, solo, P, get net() { return net; }, get hall() { return hall; }, get open() { return open; }, get room() { return room; }, startMatch, fire, turnAim };  // for the tests
+window.__pool = { S, table, view, tray, voice, over, save, ui, ads, solo, P, get net() { return net; }, get hall() { return hall; }, get open() { return open; }, get room() { return room; }, startMatch, fire, turnAim };  // for the tests

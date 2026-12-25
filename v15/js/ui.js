@@ -5,6 +5,7 @@ import { STAGES, STARS } from './career.js';
 import { DRILLS } from './drills.js';
 import * as P from './progress.js';
 import { drawBall } from './tray.js';
+import { PARTS, decode, encode, designPrice, hasPart, keepDesign, dice } from './design.js';
 
 const $ = id => document.getElementById(id);
 const ICONS = {
@@ -25,7 +26,7 @@ export function face(id, size = 40) { const f = find('face', id), c = h('canvas.
 
 const TABS = [['cue', 'מקלות'], ['cloth', 'בד'], ['table', 'שולחן'], ['balls', 'כדורים'], ['fx', 'אפקטים'], ['set', 'ערכות'], ['face', 'סמל אישי']];
 const STAT = ['עוצמה', 'קו כיוון', 'סיבוב'];
-const FULL = ['sHome', 'sShop', 'sGoals', 'sMe', 'sSet', 'sCareer', 'sPractice'];            // the screens with the purse on top
+const FULL = ['sHome', 'sShop', 'sGoals', 'sMe', 'sSet', 'sCareer', 'sPractice', 'sDesign'];            // the screens with the purse on top
 
 export class UI {
   // on: what a tap starts: career(i), drill(i), practice(), tutorial(), look() - put the player's own things on the table.
@@ -40,14 +41,17 @@ export class UI {
     $('freePlay').onclick = () => this.on.practice(); $('again2').onclick = () => this.on.tutorial(); $('careerGo').onclick = () => this.on.career(this.stage);
     $('myName').onchange = () => this.on.name($('myName').value.trim());
     const set = (id, key, read) => { $(id).oninput = () => { this.save.change(me => { me.set[key] = read($(id)); }); this.on.settings(); }; };
-    set('setVol', 'volume', e => +e.value / 100); set('setSens', 'sens', e => +e.value / 100); for (const k of ['buzz', 'lefty', 'lines']) set('set-' + k, k, e => e.checked);
+    set('setVol', 'volume', e => +e.value / 100); set('setSens', 'sens', e => +e.value / 100); for (const k of ['buzz', 'lefty', 'lines', 'voice']) set('set-' + k, k, e => e.checked);
+    $('set-voice').addEventListener('change', () => { if ($('set-voice').checked) this.on.sample(); });
+    $('dBack').onclick = () => { this.snd.tap(); this.on.show('sShop'); }; $('dDice').onclick = () => { this.snd.tap(); this.draft = decode(dice(this.me)); this.sDesign(); };
+    $('dSave').onclick = () => { const news = this.save.change(me => keepDesign(me, encode(this.draft))); if (!news.length) return; this.thumbs?.delete('cuemine'); this.pick.cue = 'mine'; this.tab = 'cue'; this.on.show('sShop'); this.gain(news); };
     for (const b of $('setQuality').children) b.onclick = () => { this.save.change(me => { me.set.quality = b.dataset.q; }); this.on.settings(); this.enter('sSet'); };
     $('wipe').onclick = () => { if (!this.sure) { this.sure = true; $('wipe').textContent = 'לחיצה נוספת מוחקת הכול'; setTimeout(() => { this.sure = false; $('wipe').textContent = 'מחיקת כל ההתקדמות'; }, 4000); return; } this.sure = false; this.save.reset(); this.on.look(); this.on.settings(); this.on.show('sHome'); };
   }
 
   // A screen opens. null: none, the game is on.
   enter(id) {
-    const was = this.at; this.at = id; $('topbar').hidden = !FULL.includes(id); this.view.lift = 0; if (was !== id && (was === 'sShop' || was === 'sCareer')) { this.view.show(null); this.on.look(); }
+    const was = this.at; this.at = id; $('topbar').hidden = !FULL.includes(id); this.view.lift = 0; if (was !== id && ['sShop', 'sCareer', 'sDesign'].includes(was)) { this.view.show(null); this.on.look(); }
     if (!id) { this.drop(); return; } if ($('topbar').hidden === false) this.purse(); const f = this[id]; if (was !== id) { this.drop(); this.watch = null; } if (f) f.call(this); this.view.dirty = true;
   }
   purse() {
@@ -64,7 +68,7 @@ export class UI {
   // ---- shop -------------------------------------------------------------------------
 
   sShop() {
-    const me = this.me, tab = this.tab; this.view.lift = this.wide() ? 0.42 : 0.54; $('tabs').replaceChildren(...TABS.map(([k, name]) => { const b = button(k === tab ? 'tab.on' : 'tab', () => { this.tab = k; this.sShop(); $('goods').scrollLeft = 0; }, name); b.setAttribute('aria-pressed', k === tab); return b; }));
+    const me = this.me, tab = this.tab; this.view.slideTo = undefined; this.view.lift = this.wide() ? 0.42 : 0.54; $('tabs').replaceChildren(...TABS.map(([k, name]) => { const b = button(k === tab ? 'tab.on' : 'tab', () => { this.tab = k; this.sShop(); $('goods').scrollLeft = 0; }, name); b.setAttribute('aria-pressed', k === tab); return b; }));
     const list = tab === 'set' ? SETS : KINDS[tab], using = tab === 'set' ? null : me.use[tab], id = this.pick[tab] ||= using || list[0].id;
     $('goods').replaceChildren(...list.map(x => { const own = tab === 'set' ? P.setPrice(me, x) === 0 : P.owns(me, tab, x.id), open = P.met(me, x.need), b = button('good' + (x.id === id ? '.on' : '') + (own ? '' : open ? '' : '.shut'), () => { this.pick[tab] = x.id; this.snd.tap(); this.sShop(); }, this.thumb(tab, x), h('span', x.name), h('small', x.id === using ? 'בשימוש' : own ? 'שלך' : !open && x.need ? P.needText(x.need) : coins(tab === 'set' ? P.setPrice(me, x) : x.price))); b.dataset.id = x.id; return b; }));
     $('goods').querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); this.detail(); if (!this.watch) this.askAd();
@@ -73,7 +77,7 @@ export class UI {
     const key = kind + x.id; this.thumbs ||= new Map(); if (this.thumbs.has(key)) return this.thumbs.get(key);
     const c = document.createElement('canvas'), W = c.width = 168, H = c.height = 132, g = c.getContext('2d'), felt = v => { const r = g.createRadialGradient(W * 0.5, H * 0.25, 10, W * 0.5, H * 0.4, W * 0.8), s = srgb(v); r.addColorStop(0, s); r.addColorStop(1, '#0b0705'); g.fillStyle = s; g.fillRect(0, 0, W, H); g.globalAlpha = 0.55; g.fillStyle = r; g.fillRect(0, 0, W, H); g.globalAlpha = 1; };
     const ball = (n, color, px, x0, y0) => { const t = document.createElement('canvas'); drawBall(t, px, n, color, 0.12, (n % 5 - 2) * 0.12); g.drawImage(t, x0 - px / 2, y0 - px / 2); };
-    if (kind === 'cue') this.later(() => this.view.picture(c, x.id));
+    if (kind === 'cue') this.later(() => this.view.picture(c, this.cueId(x.id)));
     else if (kind === 'cloth') felt(x.c);
     else if (kind === 'table') { felt(KINDS.cloth[0].c); const wood = x.wood.map((v, i) => v * [0.17, 0.052, 0.022][i]); g.fillStyle = srgb(wood); g.fillRect(0, 0, W, 34); g.fillRect(0, 0, 34, H); const m = g.createLinearGradient(0, 0, 70, 70); m.addColorStop(0, srgb(x.metal.map(v => v * 0.25))); m.addColorStop(0.5, srgb(x.metal.map(v => v * 0.9 + 0.1))); m.addColorStop(1, srgb(x.metal.map(v => v * 0.3))); g.fillStyle = m; g.beginPath(); g.moveTo(0, 0); g.lineTo(78, 0); g.lineTo(78, 34); g.arc(34, 34, 40, 0, Math.PI / 2); g.lineTo(0, 78); g.closePath(); g.fill(); g.fillStyle = '#050403'; g.beginPath(); g.arc(38, 38, 25, 0, 7); g.fill(); }
     else if (kind === 'balls') { felt(KINDS.cloth[0].c); [[3, 44, 84], [10, 84, 44], [8, 124, 84], [1, 84, 98]].forEach(([n, a, b]) => ball(n, x.ink[n > 8 ? n - 8 : n], 46, a, b)); }
@@ -84,7 +88,9 @@ export class UI {
     this.thumbs.set(key, c); return c;
   }
   // Work that may wait a moment, one piece at a time, so that the screen opens at once.
-  later(f) { (this.jobs ||= []).push(f); if (this.jobs.length === 1) { const go = () => { this.jobs[0](); this.jobs.shift(); if (this.jobs.length) setTimeout(go, 0); }; setTimeout(go, 0); } }
+  later(f, first = false) { this.jobs ||= []; if (first) this.jobs.unshift(f); else this.jobs.push(f); if (this.jobs.length === 1) { const go = () => { const t = performance.now(); do { this.jobs[0](); this.jobs.shift(); } while (this.jobs.length && performance.now() - t < 10); if (this.jobs.length) setTimeout(go, 0); }; setTimeout(go, 0); } }
+
+  cueId(id) { return id === 'mine' ? this.me.mine : id; }
 
   detail() {
     const me = this.me, kind = this.tab, box = $('detail'), act = $('act'), id = this.pick[kind]; box.replaceChildren(); act.replaceChildren();
@@ -93,14 +99,33 @@ export class UI {
       act.append(miss ? this.locked(miss.need) : this.payButton(price, price ? null : 'להניח על השולחן', () => this.gain(this.save.change(m => price ? P.buySet(m, x) : (P.parts(x).forEach(([k, i]) => P.wear(m, k, i)), []))))); this.view.equip(Object.fromEntries(P.parts(x))); this.view.show('cloth'); return;
     }
     const x = find(kind, id), own = P.owns(me, kind, id), using = me.use[kind] === id && !(kind === 'cue' && me.trial);
-    box.append(h('h3', x.name, kind === 'cue' ? h('small.tier', TIERS[x.tier]) : null)); if (x.text) box.append(h('p', x.text));
-    if (kind === 'cue') box.append(h('div.statlist', ...x.stats.map((v, i) => h('div', h('span', STAT[i]), h('span.pips', ...[0, 1, 2].map(k => h(k < v ? 'i.on' : 'i')))))), h('p.note', 'היתרונות פועלים נגד המחשב ובאימון. עם חברים כל המקלות שווים.'));
+    box.append(h('h3', x.name, kind === 'cue' && id !== 'mine' ? h('small.tier', TIERS[x.tier]) : null)); if (x.text) box.append(h('p', x.text));
+    if (kind === 'cue') box.append(h('div.statlist', ...(id === 'mine' ? this.save.best : x.stats).map((v, i) => h('div', h('span', STAT[i]), h('span.pips', ...[0, 1, 2].map(k => h(k < v ? 'i.on' : 'i')))))), h('p.note', 'היתרונות פועלים נגד המחשב ובאימון. עם חברים כל המקלות שווים.'));
     if (own) act.append(using ? button('second', () => {}, 'בשימוש') : button('big', () => { this.save.change(m => P.wear(m, kind, id)); this.snd.tap(); this.on.look(); this.purse(); this.sShop(); }, 'לבחור')); else if (x.need && !P.met(me, x.need)) act.append(this.locked(x.need)); else act.append(this.payButton(x.price, null, () => this.gain(this.save.change(m => P.buy(m, kind, id)))));
     if (own && using) act.firstChild.disabled = true;
+    if (id === 'mine' && kind === 'cue' && using) act.replaceChildren();
+    if (id === 'mine' && kind === 'cue') act.prepend(button('big', () => { this.snd.tap(); this.draft = decode(this.me.mine); this.part = 0; this.on.show('sDesign'); }, 'לעצב את המקל')); if (id === 'mine' && kind === 'cue' && !using) act.children[1].className = 'second';
     if (kind === 'cue' && me.trial?.id === id) box.append(h('p.note', `מקל לניסיון: נשארו ${me.trial.left} משחקים.`));
     if (this.watch && P.adsLeft(me)) act.append(kind === 'cue' && !own && me.trial?.id !== id ? this.adButton(`לנסות ${P.AD.trial} משחקים`, () => ['trial', { id }]) : this.adButton('לקבל', () => ['coins', {}], P.AD.coins));
-    if (kind !== 'cue' && kind !== 'face') this.view.equip({ [kind]: id }); this.view.show(kind === 'face' ? null : kind, id); if (kind === 'fx') this.demo(id);
+    if (kind !== 'cue' && kind !== 'face') this.view.equip({ [kind]: id }); this.view.show(kind === 'face' ? null : kind, kind === 'cue' ? this.cueId(id) : id); if (kind === 'fx') this.demo(id);
   }
+  // ---- a cue of one's own --------------------------------------------------------------
+
+  // Every part is shown on the cue at once; what costs coins is paid for only when the cue is kept.
+  sDesign() {
+    const me = this.me, i = this.part ||= 0, d = this.draft ||= decode(me.mine), code = encode(d); this.view.lift = this.wide() ? 0.42 : 0.44;
+    $('dTabs').replaceChildren(...PARTS.map((p, k) => { const b = button(k === i ? 'tab.on' : 'tab', () => { this.part = k; this.sDesign(); $('dParts').scrollLeft = 0; }, p.name); b.setAttribute('aria-pressed', k === i); return b; }));
+    $('dParts').replaceChildren(...PARTS[i].list.map(([id, name, price], n) => { const b = button('good' + (n === d[i] ? '.on' : ''), () => { this.draft = d.map((v, k) => k === i ? n : v); this.snd.tap(); this.sDesign(); }, this.swatch(i, n, d), h('span', name), price && !hasPart(me, i, n) ? h('small', coins(price)) : null); b.dataset.id = id; return b; }));
+    $('dParts').querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    const price = designPrice(me, code), poor = me.coins < price, same = code === me.mine && me.use.cue === 'mine' && !me.trial; $('dSave').replaceChildren(same ? 'זה המקל שלך' : price ? 'לקנות ' : 'לשמור ולבחור', ...(price && !same ? [coins(price)] : [])); $('dSave').disabled = same || poor; $('dNote').textContent = poor ? `חסרים עוד ${num(price - me.coins)} מטבעות.` : '';
+    this.view.slideTo = { wrap: 0.26, shaft: 1.02, sign: 0.86, metal: 0.86 }[PARTS[i].key]; const at = this.view.spinAt; this.view.show('cue', code); if (at && this.drawn === 'sDesign') this.view.spinAt = at; this.drawn = 'sDesign';
+  }
+  // The cue as it would be with this part, close up at the place where the part is.
+  swatch(i, n, d) {
+    const c = document.createElement('canvas'); c.width = 168; c.height = 132; if (PARTS[i].key === 'color') { const g = c.getContext('2d'); g.fillStyle = PARTS[i].list[n][0]; g.fillRect(0, 0, 168, 132); const s = g.createLinearGradient(0, 0, 168, 132); s.addColorStop(0, 'rgba(255,255,255,.28)'); s.addColorStop(0.5, 'rgba(255,255,255,0)'); s.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = s; g.fillRect(0, 0, 168, 132); return c; }
+    const code = encode(d.map((v, k) => k === i ? n : v)), [a, b] = { base: [0.23, 0.40], pattern: [0.38, 0.78], metal: [0.15, 0.31], wrap: [0.68, 0.92], sign: [0.24, 0.41], shaft: [0.05, 0.28] }[PARTS[i].key]; this.later(() => { if (c.isConnected) this.view.picture(c, code, a, b); }, n === d[i]); return c;
+  }
+
   demo(id) { clearInterval(this.demoing); const go = () => { if (this.at !== 'sShop' || this.tab !== 'fx') return clearInterval(this.demoing); this.view.burst(id, 0.995, -0.500, 0.01, 1 + Math.floor(Math.random() * 7)); }; setTimeout(go, 350); this.demoing = setInterval(go, 2100); }
   locked(need) { const at = P.needAt(this.me, need), of = Object.values(need)[0]; return h('div.locked', icon('lock'), h('span', 'נפתח עם ' + P.needText(need)), ratio(Math.min(at, of), of), bar(at, of)); }
   payButton(price, text, f) { if (text) return button('big', f, text); const b = button('big', f, 'לקנות ', coins(price)); if (this.me.coins < price) { b.disabled = true; return h('div', b, h('p.note', `חסרים עוד ${num(price - this.me.coins)} מטבעות.`)); } return b; }
@@ -128,11 +153,11 @@ export class UI {
   sMe() {
     const me = this.me, s = me.stats, l = P.levelOf(me.xp), pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '-'; $('myName').value = this.on.name() || '';
     $('meTop').replaceChildren(face(me.use.face, 76), h('div', h('b', 'רמה ' + l.level), bar(l.at, l.of), ratio(l.at, l.of, ' לרמה הבאה'), button('small', () => { this.tab = 'face'; this.on.show('sShop'); }, 'לבחור סמל')));
-    $('stats').replaceChildren(...[['משחקים', num(s.matches)], ['ניצחונות', num(s.wins)], ['אחוז ניצחונות', pct(s.wins, s.matches)], ['דיוק: מכות שהכניסו', pct(s.potShots, s.shots)], ['כדורים שנכנסו', num(s.pots)], ['הרצף הכי טוב', num(s.run)], ['דרך הדופן', num(s.banks)], ['ניצחונות בלי עבירה', num(s.cleanWins)], ['משחקים ברשת', num(s.friends)], ['כוכבים במסע', `${me.stars.reduce((a, b) => a + b, 0)} / 36`], ['מקלות באוסף', `${me.own.cue.length} / ${CUES.length}`], ['מטבעות שהורווחו', num(s.earned)]].map(([k, v]) => h('div', h('b', v), h('small', k))));
+    $('stats').replaceChildren(...[['משחקים', num(s.matches)], ['ניצחונות', num(s.wins)], ['אחוז ניצחונות', pct(s.wins, s.matches)], ['דיוק: מכות שהכניסו', pct(s.potShots, s.shots)], ['כדורים שנכנסו', num(s.pots)], ['הרצף הכי טוב', num(s.run)], ['דרך הדופן', num(s.banks)], ['ניצחונות בלי עבירה', num(s.cleanWins)], ['משחקים ברשת', num(s.friends)], ['כוכבים במסע', `${me.stars.reduce((a, b) => a + b, 0)} / 36`], ['מקלות באוסף', `${me.own.cue.length - 1} / ${CUES.length - 1}`], ['מטבעות שהורווחו', num(s.earned)]].map(([k, v]) => h('div', h('b', v), h('small', k))));
   }
 
   sSet() {
-    const o = this.me.set; $('setVol').value = o.volume * 100; $('setSens').value = o.sens * 100; for (const k of ['buzz', 'lefty', 'lines']) $('set-' + k).checked = o[k]; for (const b of $('setQuality').children) b.classList.toggle('on', b.dataset.q === o.quality);
+    const o = this.me.set; $('setVol').value = o.volume * 100; $('setSens').value = o.sens * 100; for (const k of ['buzz', 'lefty', 'lines', 'voice']) $('set-' + k).checked = o[k]; $('voiceNote').hidden = this.on.voice(); for (const b of $('setQuality').children) b.classList.toggle('on', b.dataset.q === o.quality);
   }
 
   // ---- journey and practice ----------------------------------------------------------------
@@ -166,7 +191,7 @@ export class UI {
   tell(news) {
     for (const x of news) {
       if (x.k === 'coins') this.news.push([h('span.money.lone'), `+${num(x.n)} מטבעות`, x.why]); else if (x.k === 'level') this.news.push([h('span.badge', String(x.level)), `רמה ${x.level}!`, `+${num(x.n)} מטבעות`, true]);
-      else if (x.k === 'ach') { const a = P.ACHIEVEMENTS.find(q => q.id === x.id); this.news.push([h('span.badge', icon('check')), a.name, `הישג: ${a.text}. +${num(a.coins)} מטבעות`, true]); } else if (x.k === 'item') this.news.push([h('span.badge', icon('shop')), find(x.kind, x.id).name, x.kind === 'cue' ? 'מקל חדש באוסף' : 'נוסף לאוסף', true]); else if (x.k === 'trial') this.news.push([h('span.badge', icon('film')), find('cue', x.id).name, `שלך ל־${P.AD.trial} משחקים`]);
+      else if (x.k === 'ach') { const a = P.ACHIEVEMENTS.find(q => q.id === x.id); this.news.push([h('span.badge', icon('check')), a.name, `הישג: ${a.text}. +${num(a.coins)} מטבעות`, true]); } else if (x.k === 'item') this.news.push([h('span.badge', icon('shop')), find(x.kind, x.id).name, x.kind === 'cue' ? 'מקל חדש באוסף' : 'נוסף לאוסף', true]); else if (x.k === 'design') this.news.push([h('span.badge', icon('check')), 'המקל שלך מוכן', 'חברים יראו אותו במשחק']); else if (x.k === 'trial') this.news.push([h('span.badge', icon('film')), find('cue', x.id).name, `שלך ל־${P.AD.trial} משחקים`]);
     }
     if (!this.telling) this.nextNews();
   }
