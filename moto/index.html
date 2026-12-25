@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c"></canvas><div id="fade" aria-hidden="true"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <linearGradient id="chr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#b9bec3"/><stop offset=".52" stop-color="#8f959b"/><stop offset="1" stop-color="#eceff1"/></linearGradient>
   <g id="iDisc" fill="none" stroke="currentColor"><circle cx="32" cy="32" r="20" stroke-width="5"/><circle cx="32" cy="32" r="8" stroke-width="4"/><g fill="currentColor" stroke="none"><circle cx="32" cy="19" r="1.7"/><circle cx="43.3" cy="25.5" r="1.7"/><circle cx="43.3" cy="38.5" r="1.7"/><circle cx="32" cy="45" r="1.7"/><circle cx="20.7" cy="38.5" r="1.7"/><circle cx="20.7" cy="25.5" r="1.7"/></g></g>
@@ -103,7 +103,8 @@
 
   <div class="panel" id="pSet" hidden>
         <div class="f">Steering<div class="seg" id="segSteer"></div></div><div class="f">Steering help<div class="seg" id="segAssist"></div></div><div class="f">Wheelie and jump help<div class="seg" id="segAid"></div></div><div class="f">Police<div class="seg" id="segCops"></div></div><div class="f">Throttle<div class="seg" id="segGas"></div></div>
-    <div class="f">Graphics<div class="seg" id="segQ"></div></div><p class="gfx" id="gfxNow">Full detail</p><div class="f">Time of day<div class="seg" id="segT2"></div></div><div class="f">Sound<div class="seg" id="segSnd"></div></div>
+    <div class="f">Graphics<div class="seg" id="segQ"></div></div><p class="gfx" id="gfxNow">Full detail</p><div class="f">Time of day<div class="seg" id="segT2"></div></div><div class="f">Sound<div class="seg" id="segSnd"></div></div><div class="f">Diagnostics<div class="seg" id="segDiag"></div></div>
+    <details class="cred"><summary>Credits</summary><p>3D models from Sketchfab, licensed CC BY 4.0, changed for this game. Motorcycles: SPY-HYPERSPORT by Amvall.Vall, Generic_Bike_3DS by giimann, Free Concept Sport Bike by 3DHorse, Three Cylinder Naked Street Bike by jamie3d, Cafe Racer by milinam2002, Classic Motorcycle by MoraAzul, Rusty Motorbike by cansuaydin, 2 stroke dirt-bike by csharp122705, Akt Tt Ds 200 repainted by EmanuelRestrepoVelez, SM Vintage Scooter 01 A by sanchibbo. Gear: Motor Helmet by VerbeeckTom, Dirtbike helmet by csharp122705, Leather Jacket by Thedovahtamer, Boot For Ray II by chambersu1996.</p><p>People: Microsoft Rocketbox (MIT), MakeHuman (CC0). Scenery and skies: Poly Haven (CC0). Pages and licence texts: <a href="ASSETS.md" target="_blank" rel="noopener">asset list</a>.</p></details>
     <button class="btn main" id="bBack">Close</button>
   </div>
 
