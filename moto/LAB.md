@@ -107,3 +107,19 @@ Measured on a desktop with a software renderer (only the ratio to the round befo
 | Geometry memory | 30 MB | 43 MB | 47 MB |
 
 Downloaded up to the first city ride: about 30 MB. No real device has been measured yet.
+
+## Smoothness round
+
+What made the ride stutter, and what was done (counted in a desktop browser with a software renderer; not an iPhone measurement):
+
+| Cause | Before | Now |
+|---|---|---|
+| Physics ran in fixed 1/120 s steps with leftovers, so the bike moved unevenly even at a steady 60 frames | up to 70 cm between two frames at 150 km/h | 0.2 to 3.6 cm |
+| Programs built and pictures sent to the chip after the ride had opened | 50 to 62 programs, 69 to 90 MB | done behind the loading picture (`src/warm.js`) |
+| The same in the middle of a city ride | 6 programs, 22 MB | 1 small shadow program |
+| The governor looked at the middle frame time and missed late frames | | counts late frames, remembers its level (`src/governor.js`) |
+| Texture memory, city / island / strip | 438 / 276 / 307 MB | 347 / 219 / 237 MB |
+| Main picture, four samples | 64 MB | 43 MB (packed colour, where the chip allows it) |
+| Draw calls on the speed strip | 730 | 410 |
+
+The first entry into a world therefore takes a little longer. Friends who join in the middle of a ride are prepared bit by bit. Physics results in the tests are unchanged.

@@ -45,7 +45,7 @@ export class World {
   get lift() { return this.giAt || this.timeCfg.night ? 1 : 1.06; } // open country is shot a little brighter than the streets
 
   // three.js would make the same map with four unused colour bytes for every pixel; only the depth is ever read
-  _shadowMap() { if (ORIG) return; const n = this.q.shadow, m = this.sun.shadow.map = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat }), d = m.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; this.sun.shadow.camera.updateProjectionMatrix(); /* three.js does this only for maps it makes itself */ }
+  _shadowMap() { if (ORIG) return; const n = this.q.shadow, m = this.sun.shadow.map = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat }), d = m.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedShortType); d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; this.sun.shadow.camera.updateProjectionMatrix(); /* three.js does this only for maps it makes itself */ }
   // leaving a map: its pictures and its shadow map go, and come back by themselves on return
   textures() { return texturesOf(this.scene, [...Object.values(this.T || {}), this.scene.environment, this.gi, ...(this.used || []), ...(this.natureTex ? [this.natureTex.rn, this.natureTex.kn] : [])]); }
   sleep() { if (ORIG || !this.sun?.shadow.map) return; const m = this.sun.shadow.map; m.depthTexture?.dispose(); m.dispose(); this.sun.shadow.map = null; }
@@ -56,6 +56,7 @@ export class World {
     this.scene.fog = new THREE.FogExp2(0xffffff, .0004);
   }
 
+  cold = true; // nothing of it is on the chip yet
   async setTime(name) {
     const t = this.timeCfg = TIMES[name] || TIMES.day; this.timeName = name;
     const [env, sky] = await Promise.all([new HDRLoader().loadAsync(this.base + `env_${t.env0 || (TIMES[name] ? name : 'day')}.hdr`), this.tex(t.pic || t.env0 ? `sky_${t.env0 || name}.ktx2` : `sky_${name}.jpg`, 1, false)]);
@@ -186,7 +187,7 @@ export class World {
 
   // instanced meshes, split into spatial groups so culling works
   _inst(geo, mat, list, cast, far = 0) { // far: hidden beyond this many metres
-    const cell = far ? 90 : 340;
+    const cell = far ? this.cellF || 90 : this.cellN || 340;
     const cells = new Map(); for (const o of list) { const k = Math.floor(o.x / cell) + ',' + Math.floor(o.z / cell); (cells.get(k) || cells.set(k, []).get(k)).push(o); }
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), out = [];
     for (const a of cells.values()) { const im = new THREE.InstancedMesh(geo, mat, a.length); a.forEach((o, i) => { E.set(o.rx || 0, o.r || 0, o.rz || 0); const s = o.s || 1; im.setMatrixAt(i, M.compose(P.set(o.x, o.y, o.z), Q.setFromEuler(E), Array.isArray(s) ? S.fromArray(s) : S.setScalar(s))); if (o.c) im.setColorAt(i, o.c); }); im.castShadow = !!cast; im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im); out.push(im); if (far) (this.cullL ||= []).push({ im, c: im.boundingSphere.center, r: im.boundingSphere.radius + far }); }
